@@ -141,10 +141,28 @@ def _snapshot(path):
     return load_json(raw, max_bytes=16777216)
 
 
+def _supervised_cli(args):
+    delivery_started = False
+    try:
+        report, code = _supervised(args)
+        rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
+        if sys.stdout.write(rendered) != len(rendered):
+            raise OSError("incomplete terminal report")
+        sys.stdout.flush()
+        delivery_started = True
+        _notify_supervised(report)
+        return code
+    except (ValueError, OSError, subprocess.TimeoutExpired, RecursionError, KeyboardInterrupt) as error:
+        print(json.dumps({"mode": "supervised", "status": "error",
+                          "error": str(error)[:512] or type(error).__name__}, sort_keys=True),
+              file=sys.stderr)
+        return 3 if delivery_started else 2
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="agent-runner",
-        description="Advisory diagnostics and explicit foreground supervised runs; no automatic execution.")
+        description="Fresh GitHub issue review, owner-approved stateless work and advisory diagnostics.")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("doctor", "preview"):
         command = commands.add_parser(name)
@@ -167,23 +185,59 @@ def main(argv=None):
         if name == "supervised-reconcile":
             command.add_argument("--attempt", required=True)
             command.add_argument("--note", required=True)
+    for name in ("issues", "work"):
+        help_text = ("List current GitHub issues" if name == "issues"
+                     else "Run one stateless task from chat or with terminal supervision")
+        command = commands.add_parser(name, help=help_text, description=help_text)
+        command.add_argument("--project", type=Path, required=True)
+        command.add_argument("--github-env-file", type=Path,
+                             help="Owner-supplied environment file containing GH_TOKEN for GitHub reads")
+        if name == "work":
+            mode = command.add_mutually_exclusive_group(required=True)
+            mode.add_argument("--checks", type=Path, help="Use terminal supervision and an operator checks file")
+            mode.add_argument("--from-chat", action="store_true", help="Start the owner-requested chat workflow")
+            selection = command.add_mutually_exclusive_group()
+            selection.add_argument("--issue", type=int, help="Use the issue named by the owner in chat")
+            selection.add_argument("--priority", action="store_true", help="Use the priority order requested in chat")
+            command.add_argument("--chat-model", help="Effective model identifier of the invoking chat")
+            command.add_argument("--model", help="Different model explicitly requested by the owner in chat")
+            command.add_argument("--related-path", action="append", default=[],
+                                 help="Explicit source path for review")
+        else:
+            command.add_argument("--from-chat", action="store_true", help="List issues for an owner request in chat")
     args = parser.parse_args(argv)
-    if args.command.startswith("supervised-"):
-        delivery_started = False
+    if args.command == "work":
+        if args.from_chat != (args.issue is not None or args.priority):
+            parser.error("--from-chat requires an explicit --issue or --priority choice")
+        has_model = args.chat_model is not None or args.model is not None
+        if args.from_chat and not has_model:
+            parser.error("--from-chat requires --chat-model or --model")
+        if has_model and not args.from_chat:
+            parser.error("--chat-model and --model require --from-chat")
+    if args.command in ("supervised-init", "supervised-run"):
+        print(json.dumps({"status": "retired", "error":
+              "Stateful init/run commands are retired. Use issues/work for fresh stateless work; "
+              "preserve existing records and use legacy status/reconcile only for explicit recovery."}), file=sys.stderr)
+        return 2
+    if args.command in ("issues", "work"):
+        report = None
         try:
-            report, code = _supervised(args)
-            rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
+            from .fresh_work import work
+            report, code = work(args)
+            rendered = json.dumps(report, ensure_ascii=True, indent=2, sort_keys=True) + "\n"
             if sys.stdout.write(rendered) != len(rendered):
                 raise OSError("incomplete terminal report")
             sys.stdout.flush()
-            delivery_started = True
-            _notify_supervised(report)
             return code
         except (ValueError, OSError, subprocess.TimeoutExpired, RecursionError, KeyboardInterrupt) as error:
-            print(json.dumps({"mode": "supervised", "status": "error",
-                              "error": str(error)[:512] or type(error).__name__}, sort_keys=True),
-                  file=sys.stderr)
-            return 3 if delivery_started else 2
+            uncertain = report is not None and report.get("started", False)
+            print(json.dumps({"mode": "stateless", "status": "unknown" if uncertain else "error",
+                              "error": str(error)[:512] or type(error).__name__,
+                              "recovery": "Inspect any interrupted effects before another invocation; no saved replay guard."},
+                             ensure_ascii=True), file=sys.stderr)
+            return 3 if uncertain else 2
+    if args.command in ("supervised-status", "supervised-reconcile"):
+        return _supervised_cli(args)
     if args.command == 'preview' and args.live:
         return _live(args)
     try:

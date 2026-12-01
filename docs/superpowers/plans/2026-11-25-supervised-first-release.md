@@ -1,5 +1,15 @@
 # Supervised Single-Task First Release Implementation Plan
 
+**1 December direction change:** direct owner assignment
+`UA-RNR-OWNER-ISSUES-20261201-01` requires fresh owner-selected GitHub work and
+zero new workflow persistence. The owner explicitly accepts the lack of a
+durable cross-restart crash/replay guard for stateless execution. The
+[replacement design](../specs/2026-12-01-owner-selected-issues-design.md) awaits
+completion of source verification; its design and replacement implementation plan are owner-approved. This completed plan remains the
+historical stateful release record; its durable-state requirements are not an
+approved exception to the new no-memory requirement. Do not implement the
+standalone enrollment-update proposal as the solution to the new assignment.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans
 > to implement this plan task-by-task. The owner has selected Main as the sole
 > writer and at most the existing read-only reviewer. Steps use checkboxes.

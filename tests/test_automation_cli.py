@@ -122,11 +122,13 @@ assert not any(n == 'openai' or n.startswith('openai.') or n == 'codex' for n in
         result = subprocess.run([sys.executable, "-c", source], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_help_names_advisory_limit_and_no_execution_command_exists(self):
+    def test_help_lists_current_work_and_advisory_commands_without_service_run(self):
         result = subprocess.run([sys.executable, "-m", "automation", "--help"],
                                 cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("advisory", result.stdout.lower())
+        self.assertIn("List current GitHub issues", result.stdout)
+        self.assertIn("Run one stateless task from chat", result.stdout)
         code, output, error = self.run_cli("run")
         self.assertEqual(code, 2)
         self.assertEqual(output, "")

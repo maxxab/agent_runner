@@ -1,47 +1,89 @@
-# Project-owner installation and recovery
+# Project-owner installation, fresh work and recovery
 
-The local **0.1.0.dev0 supervised single-task release** is available for explicitly
-approved runs on the qualified Linux/WSL2 host. `doctor` and `preview` remain
-advisory; the original hardened runtime and service are unavailable. The
-[release record](releases/2026-11-25-supervised-first-release.md) identifies the
-artifact, review, passing tests and authorized live qualification. A different
-project needs its own explicit opt-in, reviewed inputs and per-run approval;
-the original runtime gates remain open.
+The chat-started workflow is available in the unpublished `0.1.0rc7` candidate.
+The [release evidence](releases/2026-12-01-owner-selected-stateless-source.md)
+records the live `0.1.0rc4` chat trial and the model-selection changes in
+`0.1.0rc5`.
 
-## In simple words
+## Start work from chat
 
-The first release runs **one task at a time with a person in charge**. You review
-the task and checks, approve that run in the terminal, stay available while it
-works, and review the changes afterward. For example: approve a small README
-update, let the runner make it and run the agreed checks, then read the changed
-text before accepting it. Another run needs another approval.
+In an opted-in project, tell the chat to read the agent-runner skill and resume
+work. The chat checks the current checkout and starts the installed runner.
 
-It does not choose the next task or work through a list unattended overnight.
-That autonomous mode is deferred to v0.2. A successful command does not mean the
-changes have been accepted, committed, pushed or deployed.
+```sh
+agent-runner issues --project "$PROJECT" --from-chat
+agent-runner work --project "$PROJECT" --from-chat --issue NUMBER --chat-model "$CHAT_MODEL"
+```
 
-Start with the [step-by-step test walkthrough](supervised-test-walkthrough.md).
-It explains what to check and when to accept, review or improve a result.
+The chat lists current issues and waits for your choice. Name an issue number
+or say “as per priority.” If you give the choice up front, the chat can
+continue directly. Priority selection uses the highest eligible configured label.
+The agent reviews the issue, the plan and the latest five first-parent commits
+starting at local HEAD. It chooses and runs the applicable project checks.
+It may show a short list before testing and reports the checks and their
+results with its final summary. Routine work requires no terminal inputs or
+checks file. The chat asks for your decision if consequential requirements,
+scope or earlier effects cannot be resolved from current evidence. If HEAD,
+origin or checkout identity changes during execution, the runner reports an
+unknown outcome for inspection.
 
-Owner chat first reads /home/faris/development-standards/skills/agent-runner/SKILL.md
-and canonical POLICY.md. Explicitly select one project and obtain its opt-in;
-reading the skill does not authorize installation into any other project.
+The chat reads its effective model identifier from trusted runtime metadata and
+passes it as `--chat-model`. A different model explicitly requested by the
+owner is passed as `--model` and takes precedence. The runner stops if neither
+identifier is supplied. If the chat cannot determine its model, it asks for the
+exact model instead of using a local default. The selected model is included
+in the runner output. An unsupported model fails without a fallback.
 
-The [architecture guide](architecture.md) shows the complete setup, run, report,
-exit and reconciliation lifecycle, including trust boundaries and private state.
+`agent_finished` means the ephemeral process exited successfully. Read its
+test results and any blocker before treating the work as complete.
 
-## Prerequisites and ownership
+### GitHub follow-up
 
-Use an absolute Git worktree root, Python>=3.12, Git, uv and a reviewed local wheel.
-Check permissions before changes; preserve existing files, identities and grants.
-Native source checks require Linux x86_64 and GCC (GCC13 checked). Operational
-systemd/Docker/cgroup/immutable-media/Codex prerequisites are not satisfied merely
-by installing this wheel. No SDK, daemon, model session or host service is installed.
-The owner controls config, approved documents, venv and private enrollment.
-Shared standards owns policy and skill source; agent_runner owns code/resources.
-Never share enrollment, Store database, logs or runtime identity between projects.
+Selecting work through the skill includes one routine follow-up comment on
+the selected issue when the attempt finishes or stops. The parent chat posts
+it after reviewing the evidence. It records the outcome, main changes,
+checks that passed, failed or were skipped, and any remaining blocker or next
+step. If the outcome is uncertain, the comment says so. If the chat cannot
+post or verify delivery, it reports that in chat. Issue closure requires
+separate authorization. The runner itself only reads GitHub.
 
-## Install and repeat installation
+## Install and configure the selected project
+
+Owner chats first read the canonical agent-runner skill and POLICY.md under
+`/home/faris/development-standards`. Explicitly select an opted-in trusted project,
+Python >=3.12, Git, the existing authenticated `gh` CLI and a reviewed wheel.
+Inspect an existing `.agent-runner/venv` before reuse; preserve foreign files.
+Use the project-local installation commands below. Installation leaves the runner
+idle.
+Fresh work uses the committed configuration directly.
+
+Review and commit `.agent-runner/automation.json` with the existing schema and
+its declared instruction documents. Repository and host must match this project;
+required_checks identifies project verification by name. A checks JSON is needed only for terminal-supervised work.
+The current HEAD is reviewed anew each time. The old enrollment's revision,
+issue approvals and accepted_dependencies are not loaded by issues/work.
+### GitHub authentication
+
+An already supplied `GH_TOKEN` or `GITHUB_TOKEN` takes precedence. Otherwise
+the runner checks `~/development-standards/.env.local`, which is
+`/home/faris/development-standards/.env.local` on the maintained Ubuntu host.
+It reads only a literal `GH_TOKEN` assignment and passes it to the GitHub CLI
+process. Codex capability checks and task execution use the same restricted
+environment and receive neither token.
+
+For a different owner-provided file, add `--github-env-file PATH` to
+`issues` and `work`. This option overrides inherited tokens. If the shared file
+has no token, an existing Ubuntu `gh` sign-in can be used. If authentication is
+unavailable or rejected, provide the environment-file path or sign in with:
+
+```sh
+gh auth login --hostname github.com --web --skip-ssh-key
+```
+
+Keep token values out of chat, command arguments and project files. GitHub
+failures and incomplete evidence have no cached fallback.
+
+### Install the reviewed wheel
 
 After explicit opt-in, set PROJECT to the actual absolute consumer Git root and
 WHEEL to the reviewed absolute wheel. Before running commands, inspect
@@ -65,10 +107,12 @@ installs or PYTHONPATH. `uv` is a development installer; the runner doesn't impo
 If venv's pip bootstrap is unavailable, use `uv venv --python /usr/bin/python3`
 with that same exact venv path; do not silently replace an existing environment.
 
-## Explicit configuration and enrollment
+### Committed configuration and optional supervised checks
 
-Create and review committed .agent-runner/automation.json, with the schema below;
-replace every example identity/check/document with the actual project values.
+Review the project's committed `.agent-runner/automation.json`. The configuration
+names the repository, host, instruction documents, required check names, readiness
+labels and priority labels in descending order. The schema retains the advisory
+fields `approvers` and `max_candidates` for compatibility.
 
 ```json
 {"schema_version":1,"repository":"owner/project","target_branch":"main",
@@ -77,83 +121,18 @@ replace every example identity/check/document with the actual project values.
  "selection":{"labels":["ready"],"priorities":["high","normal"],"max_candidates":1}}
 ```
 
-Commit only the reviewed config/documents using the project's normal authorization.
-Obtain the full approved commit ID and SHA256 of the config bytes in that commit.
-The owner supplies a separate mode0600 private enrollment JSON outside the project,
-inside an owner-only directory. Do not auto-discover or borrow another project's
-credentials/enrollment. Fields are schema_version=1, repository, base_revision,
-config_sha256, runner_host, approvals=[], accepted_dependencies=[]. Review
-nonempty approvals/dependencies under the existing product contract; no grants are
-created by installation. The exact approved commit/config digest/host/repository
-must match; malformed, candidate-local or cross-project enrollments reject.
-There is no implicit fallback to .development-standards/automation.json.
-
-## Status, startup, stop and logs
-
-```sh
-"$PROJECT/.agent-runner/venv/bin/agent-runner" doctor --project "$PROJECT" --enrollment "$ENROLLMENT"
-```
-
-A valid report says configuration_valid=true and execution_enabled=false, with
-runtime unavailable. Exit0 means valid advisory configuration only. Invalid config
-returns2. Preview requires an explicit normalized offline snapshot; see automation.md.
-There is no supported start/run/status/stop service command yet. A service startup request
-must be declined with those release gates; do not invoke private qualification
-binaries as a substitute. Advisory commands exit after their report, so there is
-no installed service to stop. Capture each command's stdout/stderr in distinct
-private project-owned log files if needed; do not put credentials/raw private
-runtime evidence in Git. No global runtime log or Store is created by this package.
-
-## Supervised single-task path
-
-This path is separate from the original hardened runner. Live evidence covers
-the synthetic fixture and one approved User Admin documentation task in the
-release record; a different project requires its own explicit opt-in and
-authorization. It is designed for
-one foreground operator and trusted project code. Codex and project commands
-may access the operator's account, credentials, network and host files. The
-runner cannot guarantee that Codex or those commands will not retry, publish or
-cause other side effects; it does not enforce a provider spending cap. A timeout
-or process-group signal does not prove that every descendant or external effect
-stopped.
-
-The current implementation uses Linux anonymous memory-backed task input and
-requires the foreground runner's SIGINT and SIGTERM to be unblocked with their
-normal dispositions, and SIGCHLD to have its default disposition. Other signal
-settings are refused before child launch. A separate child reaper is unsupported.
-The foreground process must be single-threaded. An independent Linux ptrace
-observer must be allowed to attach to that exact process; an existing tracer,
-security policy, unavailable `/proc`, or an unsupported filesystem can prevent
-startup. The observer is invasive: it observes and reinjects signals and holds
-the project's lock until it sees the foreground process exit. This requires
-qualification on the actual host and a local filesystem with working file and
-directory `fsync` and atomic hard links; network filesystems are not qualified.
-The CLI must not change the initially observed SIGCHLD, window-change or
-job-control dispositions during a run; the delivery step checks they remain
-unchanged. Other delivered signals conservatively prevent automatic clearance.
-Use the dedicated CLI process. Calling the runner as an embedded library or
-running `cli.main()` inside a long-lived process is unsupported.
-
-After the operator has explicitly opted in the project and separately
-authorized the intended run, select that project, its existing private
-enrollment and an existing **clean, disposable** checkout at the enrolled base.
-The checkout's single `origin` must be the selected GitHub repository over
-`https://github.com/OWNER/REPO[.git]` or `git@github.com:OWNER/REPO[.git]`;
-this local label is not proof of remote identity. The operator supplies a
-nonempty UTF-8 task file and an owner-controlled checks JSON file. The latter
-must match the enrolled `required_checks` names exactly and contains argv arrays,
-not shell command strings. The runner does not wrap argv in a shell; an explicitly
-configured executable can itself be a shell and is trusted. For an enrollment
-requiring only `unit`:
+The checkout's single `origin` must match the GitHub repository in the
+configuration. The separate checks file contains argv arrays in the existing
+schema. For a project with a single check named `unit`:
 
 ```json
 {"schema_version":1,"codex_timeout_seconds":900,"check_timeout_seconds":300,
  "checks":{"unit":["python3","-m","unittest","discover","-s","tests"]}}
 ```
 
-Each timeout must be an integer from 1 to 86400 seconds. The task and checks
-files are each limited to 131072 bytes; the checks file must be operator-owned
-and not group/other writable. Neither file may be a final-component symlink.
+Each timeout must be an integer from 1 to 86400 seconds. The checks file is limited to 131072 bytes and must be an operator-owned
+regular file without group or other write permissions. A final-component symlink
+is rejected.
 When a project requires a particular model and reasoning level, add both
 `"codex_model":"gpt-6.1-sol"` and `"codex_reasoning_effort":"medium"` to the
 top level of the checks JSON, replacing those example values with the project's selection.
@@ -171,87 +150,105 @@ other variables such as `OPENAI_API_KEY`, parse account credentials, or guarante
 that the selected CLI's sign-in works with this environment. Verify the chosen
 CLI version, configuration and sandbox behavior during qualification.
 
-The following commands require a foreground terminal. `supervised-init`,
-`supervised-run` and `supervised-reconcile` require the exact response
-`APPROVE` after the displayed summary; read-only `supervised-status` asks for no
-confirmation. Before `supervised-init` or
-`supervised-run` inspects a checkout, a separate confirmation warns that Git
-inspection can execute repository-configured filters with the operator's access.
-Approve this only for a trusted checkout. The detailed opt-in or run approval
-still follows inspection. They do not create a branch or worktree:
+## Optional terminal-supervised workflow
+
+Use actual absolute paths for these placeholders:
 
 ```sh
-agent-runner supervised-init --project "$PROJECT" --enrollment "$ENROLLMENT"
-agent-runner supervised-run --project "$PROJECT" --enrollment "$ENROLLMENT" --task "$TASK" --checks "$CHECKS"
+agent-runner issues --project "$PROJECT"
+agent-runner work --project "$PROJECT" --checks "$CHECKS"
+# Optional explicit source paths for review:
+agent-runner work --project "$PROJECT" --checks "$CHECKS" --related-path docs/prd.md
+```
+
+These terminal-supervised forms require a foreground terminal and exact
+`APPROVE` for trusted Git
+inspection and authenticated read opt-in. Git inspection may run project filters.
+`issues` lists and stops; `work` refreshes the list and prompts for one issue
+number or the word `priority`. Priority selection uses the order of the
+configured labels, highest first, skips blocked, unknown and ambiguous rows, and
+checks native dependencies in priority order, using the lowest issue number first when priorities tie. If the bounded priority scan cannot finish, select an issue number manually. The runner shows its choice
+before review. Blank or invalid input cancels. No default is selected. An issue
+label never approves execution.
+
+After reviewing the displayed issue/comments/dependencies, linked documents,
+source/history, current commit and changes, identify any required unavailable
+instruction or unresolved acceptance decision. Enter `NONE` only when none is
+unresolved, including human acceptance of completed prerequisites. Unavailable
+native dependencies, open/non-completed/out-of-scope blockers, missing required
+readiness labels and a dirty checkout refuse execution. Current changes are
+shown for review and preserved; the runner creates no checkout and resets none.
+Explicit --related-path selects bounded text for inspection, including untracked
+text, with no symlink following. Other untracked paths are listed, not read.
+
+GitHub blob links resolve automatically only when pinned to the reviewed local HEAD. Review any branch, tag or other revision link separately. Automatic link review covers direct links in the issue, its comments and configured documents. Use explicit source paths for additional required material.
+
+Next approve the responsibility statement: you have checked earlier interrupted
+work and excluded older/concurrent runners; required acceptance/instructions are
+established; project rules requiring workflow memory/checkpoints are overridden
+only for this invocation. Higher-priority conflicts still stop the task. Finally,
+review the concrete task, current commit, check argv/order, timeouts, executable
+and optional requested model/effort, then separately type `APPROVE` to execute.
+Any decline starts no task. Changed reviewed inputs require fresh review.
+
+One fresh Codex invocation uses `--ephemeral` and disables its memories and
+external_agent_memory_import features. Unsupported controls refuse the task.
+The existing checks-file format, optional model/effort pair and explicit child
+environment allowlist remain applicable. The runner then runs required fixed
+argv checks in declared order only after Codex exit 0 and stops on first failure.
+It streams child output and final checkout observations to the terminal. Exit 0
+means commands passed, 2 means refusal/failure, 3 means observed uncertainty.
+You still inspect and accept the actual changes yourself.
+
+## No workflow persistence: important operating limit
+
+The owner explicitly requires **zero new runner workflow persistence** and has
+accepted the loss of a durable crash/replay guard. The new flow writes no issue
+selection, task progress, approval, attempt, logs, snapshot, diff report or resume
+packet. It does not read old runner state to choose work or approve an attempt.
+The Linux abstract socket prevents another new-mode runner for this account and
+repository in the same host/network namespace while held; it creates no file.
+It does not exclude older binaries, other hosts or surviving descendants.
+
+After a timeout, interruption, missing report or crash, inspect the checkout,
+processes and possible external effects before attempting the task again. There
+is no saved unresolved-attempt block, consumed-approval history or status command
+for new stateless work. A new invocation cannot know what the old one did.
+No automatic retry occurs. The old supervised-status is not the new run's status.
+
+The contract is no **runner workflow** records and no Codex session resume/memory
+use. Project edits, committed configuration and existing authentication remain.
+Trusted Codex/project programs, tools, caches, the OS and providers may write or
+retain data; --ephemeral does not prove their absence or provider-side zero
+retention. No containment, spending cap or complete descendant-stop guarantee
+is added. Selected-CLI qualification remains necessary before release claims.
+
+## Recover historical state
+
+The updated CLI retains `supervised-status` and `supervised-reconcile` for
+attempt records created by the [historical stateful release](releases/2026-11-25-supervised-first-release.md).
+Use the original project and private enrollment. Inspect the historical checkout,
+processes and possible external effects before recording a decision.
+
+```sh
 agent-runner supervised-status --project "$PROJECT" --enrollment "$ENROLLMENT"
-agent-runner supervised-reconcile --project "$PROJECT" --enrollment "$ENROLLMENT" --attempt "$ATTEMPT" --note "$RECONCILIATION_NOTE"
+agent-runner supervised-reconcile --project "$PROJECT" --enrollment "$ENROLLMENT" --attempt "$ATTEMPT" --note "$NOTE"
 ```
 
-`supervised-init` is the explicit project opt-in: it creates a fixed per-account,
-per-repository state location under `.local/state/agent-runner/supervised-v1`
-outside the checkout. It does not create or adopt the original runtime Store.
-Do not run it again to bypass a missing, damaged or moved registration or a
-previous uncertain attempt. A separate manual recovery procedure is required
-when the registration or state is missing or cannot be validated.
+Status is read-only. Reconciliation requires foreground approval and records
+the owner's decision. Keep registrations, logs, consumed records and unresolved
+evidence in their original protected locations. The updated CLI refuses
+`supervised-init` and `supervised-run`.
 
-`supervised-run` displays the captured task, check argv, limits, checkout, base,
-remote, selected executable and environment before approval. It runs the captured
-task once and checks in order, stores child output and tracked diff in private
-project state, and reports HEAD, index, worktree status and log paths. Inspect
-the complete workspace, including untracked and ignored files, and review the
-actual changes yourself; a successful command is not acceptance. The runner does
-not itself create a PR, push, merge or deploy. It reports cost as unavailable
-when it has no provider-reported amount.
+`doctor` and offline `preview` remain pinned-enrollment diagnostics. See
+[automation contracts](automation.md) for their schema. Consult
+[troubleshooting](../TROUBLESHOOTING.md) for historical incidents.
 
-On timeout, interruption or another uncertain outcome, stop and inspect the
-original checkout, processes and possible external effects. The unresolved
-attempt blocks another run. Use `supervised-status` to find its identifier,
-including an interrupted preparation. Only after inspecting the facts should the
-operator use `supervised-reconcile` and confirm the displayed note. The command
-records that decision; it does not stop processes, perform cleanup or prove
-absence. An incomplete preparation is preserved in private history before its
-block is cleared. Malformed or missing required state requires manual recovery;
-never reinitialize to bypass uncertainty.
+## Update or uninstall
 
-The terminal report precedes the foreground process's exit. After a normal exit,
-the observer attempts to clear the matching guard asynchronously; an immediate status or
-run can briefly report that the project lock is held. Retry status after the
-observer has finished. A persistent lock, `unresolved` status, missing report,
-or abrupt foreground command loss requires inspection and reconciliation, not
-an automatic retry. A successful terminal write and flush means the operating
-system accepted the output; it cannot prove that a person read it. `ready` means
-only that this state gate permits a new attempt, not that project changes are
-accepted or external effects are absent. A `ready` response can still include
-the previous attempt in `pending`: its valid clearance makes that guard ready;
-an `unresolved` status instead requires the inspection above. Logs may contain
-sensitive command or model output; keep them private and outside Git.
-
-## Update, uninstall and recovery
-
-Review the new wheel/metadata/provenance and applicable checks before an update.
-Install it into that same owner's venv:
-
-```sh
-uv pip install --python "$PROJECT/.agent-runner/venv/bin/python" --no-deps "$WHEEL"
-```
-
-Use
---reinstall-package agent-runner only for an explicitly requested reinstall of the
-same version. Re-run isolated import, help and doctor. Retain the prior reviewed
-wheel and owner receipt; a package downgrade never rolls back runtime effects.
-
-Uninstall package code:
-
-```sh
-uv pip uninstall --python "$PROJECT/.agent-runner/venv/bin/python" agent-runner
-```
-Verify `importlib.util.find_spec("automation")` is None in that venv. Preserve config,
-private enrollment, logs, state and consumed history. Delete an identified disposable
-venv only when authorized; no blanket project-directory removal.
-
-Failed startup recovery: capture the return code/report, check exact installed
-version/import location and owner config/host/digest. `run` is expected to reject
-without starting a process/service. Correct invalid advisory inputs deliberately,
-then rerun doctor. Never interpret that as recovery of an actual workload. If any
-real operation is uncertain, preserve UNKNOWN, hold state/consumption, reconcile
-original objects and use TROUBLESHOOTING.md; no replay or automatic reset.
+Install a reviewed replacement wheel into the same owned project venv. For an
+explicit same-version replacement, use `--reinstall-package agent-runner`.
+Verify the isolated import and installed `issues --help` and `work --help`.
+Use `uv pip uninstall --python "$PROJECT/.agent-runner/venv/bin/python" agent-runner`
+to remove the package while retaining the project's configuration and any
+historical recovery evidence.

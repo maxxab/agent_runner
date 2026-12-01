@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import re
 from typing import Mapping
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, quote, urlsplit
 
 from .contracts import integer, load_json, repository, string
 from .selection import parse_snapshot
@@ -24,7 +24,7 @@ class _Unavailable(ValueError):
     pass
 
 
-def _page_relations(headers, base, current):
+def _page_relations(headers, base, current, *, github_links=False):
     normalized = {}
     for key, value in headers.items():
         if not isinstance(key, str) or not isinstance(value, str) or key.lower() in normalized:
@@ -32,12 +32,13 @@ def _page_relations(headers, base, current):
         normalized[key.lower()] = value
     link = normalized.get("link", "")
     if not link:
-        return {}
+        return {}, ""
     if len(link) > 8192:
         raise ValueError("pagination header exceeds limit")
     target = urlsplit(base)
     expected_query = dict(parse_qsl(target.query, keep_blank_values=True, strict_parsing=True))
     relations = {}
+    next_cursor = ""
     for entry in link.split(","):
         match = re.fullmatch(r'\s*<([^<>]+)>\s*;\s*rel="([^"]+)"\s*', entry)
         if not match:
@@ -46,10 +47,21 @@ def _page_relations(headers, base, current):
         pairs = parse_qsl(actual.query, keep_blank_values=True, strict_parsing=True)
         query = dict(pairs)
         page = query.pop("page", "")
+        same_path = actual.path == target.path
+        if github_links:
+            suffix = target.path.split("/", 4)[-1]
+            same_path = same_path or re.fullmatch(
+                r"/repositories/[1-9][0-9]*/" + re.escape(suffix), actual.path)
+        cursor = query.pop("after", None) if github_links else None
         if (actual.scheme != "https" or actual.netloc != "api.github.com" or actual.fragment or
-                actual.path != target.path or len(pairs) != len(dict(pairs)) or
+                not same_path or len(pairs) != len(dict(pairs)) or
                 query != expected_query or not re.fullmatch(r"[1-9][0-9]{0,9}", page)):
             raise ValueError("pagination left the exact authorized endpoint or order")
+        if cursor is not None:
+            if (match[2] != "next" or suffix != "issues" or
+                    not re.fullmatch(r"[A-Za-z0-9_+/=-]{1,1024}", cursor)):
+                raise ValueError("invalid pagination cursor")
+            next_cursor = "&after=" + quote(cursor, safe="")
         number = int(page)
         for relation in match[2].split():
             if relation not in ("first", "prev", "next", "last") or relation in relations:
@@ -61,13 +73,15 @@ def _page_relations(headers, base, current):
     last = relations.get("last")
     if last is not None and (last < current or ("next" in relations and last < current+1)):
         raise ValueError("last page contradicts pagination order")
-    return relations
+    return relations, next_cursor
 
 
-def _pages(base, get, *, dependency=False):
+def _pages(base, get, *, dependency=False, github_links=False):
     values, last_page = [], None
+    cursor = ""
     for page in range(1, 11):
-        path = f"{base}&page={page}"
+        # Reconstruct the named repository route instead of following a URL.
+        path = f"{base}&page={page}{cursor}"
         response = get(path)
         if not isinstance(response, Response) or type(response.status) is not int:
             raise ValueError("invalid GET response")
@@ -79,7 +93,7 @@ def _pages(base, get, *, dependency=False):
         if not isinstance(data, list) or len(data) > 100 or any(not isinstance(item, dict) for item in data):
             raise ValueError("expected an issue page of at most 100 objects")
         values.extend(data)
-        relations = _page_relations(response.headers, base, page)
+        relations, cursor = _page_relations(response.headers, base, page, github_links=github_links)
         if "last" in relations:
             if last_page is not None and relations["last"] != last_page:
                 raise ValueError("advertised last page changed during pagination")

@@ -1,4 +1,4 @@
-"""Exercise the real supervised CLI with a PTY and inert local fake commands."""
+"""Exercise the preserved private legacy delivery/observer with PTY and fake commands."""
 import errno
 import fcntl
 import os
@@ -86,7 +86,8 @@ class SupervisedRecoveryPtyTests(unittest.TestCase):
 
                 cli._notify_supervised = after_token
                 with patch("automation.cli.socket.gethostname", return_value="test-host"):
-                    code = cli.main(args)
+                    from tests.test_automation_supervised_cli import legacy_cli
+                    code = legacy_cli(args)
                 os._exit(code)
             except BaseException:
                 os._exit(111)

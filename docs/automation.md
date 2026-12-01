@@ -1,4 +1,41 @@
-# Advisory automation preview
+# Automation commands and evidence contracts
+
+The chat entry points are `issues --project PATH --from-chat` for listing and
+`work --project PATH --from-chat --issue NUMBER` or `--from-chat --priority` for
+the owner's explicit selection. Chat work requires `--chat-model MODEL` or an
+explicit owner override using `--model MODEL`. The latter takes precedence.
+The runner uses an existing GitHub environment token or the default shared
+environment file, with an explicit `--github-env-file` taking precedence.
+File-supplied credentials are scoped to the GitHub CLI child. Codex
+capability checks and task execution exclude inherited GitHub tokens.
+The ephemeral child selects and reports checks from current project evidence.
+The invoking chat verifies the report and posts one follow-up on the selected
+issue after the attempt finishes or stops. This is an owner-authorized chat
+action. The runner's GitHub adapter continues to use read-only requests.
+
+Current source implements the [owner-approved stateless design](superpowers/specs/2026-12-01-owner-selected-issues-design.md).
+`issues --project PATH` lists current open issues, label priorities and readiness
+blockers. Dependencies are checked during candidate evaluation or issue review.
+`work --project PATH --checks PATH [--related-path PATH ...]` refreshes again,
+requires the owner to enter an issue number or explicitly choose `priority`,
+reviews current evidence and separately asks approval
+for one task. These terminal-supervised forms require a foreground terminal
+and explicit Git and GitHub read opt-in. Discovery uses authenticated GitHub
+GET requests and requires fresh evidence.
+
+Read the [owner guide](project-owner.md) for the exact decisions, checks schema,
+no-persistence operating limit and retention boundaries. `fresh_github.py` bounds
+GET responses/pagination, and `fresh_work.py` holds the single in-memory Review
+used by approval, recheck and execution. Config comes from current HEAD; historical
+issue approvals/enrollment/state are not consulted. New workflow output goes only
+to the terminal. Existing protected records remain preserved.
+
+GitHub transport uses the [official gh api GET interface](https://cli.github.com/manual/gh_api)
+and [native dependency reads](https://docs.github.com/en/rest/issues/issue-dependencies).
+Fixture subprocess coverage does not establish live GitHub identity, account
+permissions, provider execution or selected-CLI session-retention behavior.
+
+## Historical advisory preview contract
 
 The existing `doctor` and `preview` behavior below remains advisory. The separate
 foreground supervised first release is covered by its

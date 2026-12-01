@@ -20,6 +20,7 @@ def main():
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         assert 'automation/control_runtime_root_entry.py' in names
+        assert 'automation/fresh_github.py' in names and 'automation/fresh_work.py' in names
         assert 'tools/runner_idle_notifications.py' in names
         native = [n for n in names if n.startswith('automation/native/')]
         assert len(native) == 24, native
@@ -30,8 +31,8 @@ def main():
         root = Path(temporary)
         env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTHON', 'RUNNER_'))}
         env.update(GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
-        def run(argv, *, cwd=root, expected=0):
-            result = subprocess.run([str(x) for x in argv], cwd=cwd, env=env,
+        def run(argv, *, cwd=root, expected=0, environment=None):
+            result = subprocess.run([str(x) for x in argv], cwd=cwd, env=env if environment is None else environment,
                                     capture_output=True, text=True, timeout=90)
             if result.returncode != expected:
                 raise AssertionError((argv, result.returncode, result.stdout, result.stderr))
@@ -52,13 +53,16 @@ def main():
             # Identical second install must remain safe and usable.
             run([uv, 'pip', 'install', '--python', python, '--no-deps', wheel])
             run([python, '-I', '-c', '''import automation, tools, importlib.metadata, pathlib
-assert importlib.metadata.version("agent-runner") == "0.1.0.dev0"
+assert importlib.metadata.version("agent-runner") == "0.1.0rc7"
 for module in (automation, tools):
  p=pathlib.Path(module.__file__).resolve()
  assert "site-packages" in p.parts and ".agent-runner" in p.parts, p
-import automation.control_runtime_operational, tools.runner_idle_notifications
+import automation.control_runtime_operational, automation.fresh_work, automation.fresh_github
+import tools.runner_idle_notifications
 '''])
             run([cli, '--help'])
+            for command in ('issues', 'work'):
+                run([cli, command, '--help'])
             run([python, '-I', '-m', 'automation', '--help'])
             run(['git', 'init', '-q', '--initial-branch=main', project])
             (project / '.gitignore').write_text('.agent-runner/venv/\n.agent-runner/logs/\n.agent-runner/state/\n')
@@ -73,6 +77,7 @@ import automation.control_runtime_operational, tools.runner_idle_notifications
             run(['git','add','.gitignore','.agent-runner/automation.json','docs/prd.md'],cwd=project)
             run(['git','-c','core.hooksPath=/dev/null','-c','user.name=Disposable Consumer',
                  '-c','user.email=consumer@example.invalid','commit','-qm','test: configure disposable consumer'],cwd=project)
+            run(['git', 'remote', 'add', 'origin', f'https://github.com/fixture/project{index}.git'], cwd=project)
             revision = run(['git','rev-parse','HEAD'],cwd=project).strip()
             record = dict(schema_version=1,repository=config['repository'],base_revision=revision,
                           config_sha256=hashlib.sha256(raw).hexdigest(),runner_host=socket.gethostname(),
@@ -84,6 +89,69 @@ import automation.control_runtime_operational, tools.runner_idle_notifications
             report = json.loads(run(command))
             assert report['configuration_valid'] is True
             assert report['execution_enabled'] is False and report['runtime']['status']=='unavailable'
+            # The optional terminal workflow rejects piped input.
+            run([cli,'issues','--project',project],expected=2)
+            run([cli,'work','--project',project,'--checks',private/'not-read.json'],expected=2)
+            run([cli,'supervised-init','--project',project,'--enrollment',enrollment],expected=2)
+            if index == 1:
+                fake_issue = dict(number=1, title='Verify installed chat workflow',
+                                  body='Create and verify a short qualification note.',
+                                  repository_url='https://api.github.com/repos/fixture/project1',
+                                  state='open', comments=0, labels=[{'name': 'ready'}, {'name': 'high'}])
+                gh = private / 'gh'
+                github_env = private / 'github.env'
+                github_env.write_text('GH_TOKEN=fixture-file-token\n')
+                github_env.chmod(0o600)
+                gh.write_text(f'''#!{python}
+import json, os, sys
+assert os.environ.get('GH_TOKEN') == 'fixture-file-token'
+assert sys.argv[1:7] == ['api', '--hostname', 'github.com', '--method', 'GET', '--include']
+path = sys.argv[-1]
+base = '/repos/fixture/project1/issues'
+issue = {fake_issue!r}
+responses = {{
+    base + '?state=open&per_page=100&page=1': [issue],
+    base + '/1': issue,
+    base + '/1/comments?per_page=100&page=1': [],
+    base + '/1/dependencies/blocked_by?per_page=100&page=1': [],
+}}
+print('HTTP/2.0 200 OK\\n\\n' + json.dumps(responses[path]), end='')
+''')
+                codex = private / 'codex'
+                codex.write_text(f'''#!{python}
+import os, sys
+from pathlib import Path
+assert 'GH_TOKEN' not in os.environ and 'GITHUB_TOKEN' not in os.environ
+if '--help' in sys.argv:
+    print('--ephemeral --disable')
+elif 'features' in sys.argv:
+    print('memories stable false\\nexternal_agent_memory_import stable false')
+else:
+    assert '--ephemeral' in sys.argv and 'external_agent_memory_import' in sys.argv
+    assert sys.argv[sys.argv.index('--model') + 1] == 'invoking-chat-model'
+    prompt = sys.stdin.read()
+    assert 'Create and verify a short qualification note.' in prompt
+    assert 'Derive and run appropriate local checks' in prompt
+    note = Path('docs/verified.md')
+    assert not note.exists()
+    note.write_text('Installed chat fixture\\n')
+    assert note.read_text().splitlines() == ['Installed chat fixture']
+    print('- Check note contents: passed')
+''')
+                for executable in (gh, codex):
+                    executable.chmod(0o700)
+                chat_env = dict(env, PATH=str(private) + os.pathsep + env['PATH'],
+                                GH_TOKEN='fixture-inherited-token', GITHUB_TOKEN='fixture-other-token')
+                before = set(runner.iterdir())
+                auth = ['--github-env-file', github_env]
+                listed = run([cli, 'issues', '--project', project, '--from-chat', *auth], environment=chat_env)
+                assert '"status": "listed"' in listed and '"number": 1' in listed
+                assert not (project / 'docs/verified.md').exists()
+                output = run([cli, 'work', '--project', project, '--from-chat', '--priority',
+                              '--chat-model', 'invoking-chat-model', *auth], environment=chat_env)
+                assert '"status": "agent_finished"' in output and '- Check note contents: passed' in output
+                assert '"model": "invoking-chat-model"' in output
+                assert (project / 'docs/verified.md').is_file() and set(runner.iterdir()) == before
             invalid = private / 'invalid.json'
             invalid.write_text('{"schema_version":true}')
             invalid.chmod(0o600)
@@ -141,6 +209,8 @@ import automation.control_runtime_operational, tools.runner_idle_notifications
     print(json.dumps(dict(status='PASS',wheel_sha256=hashlib.sha256(wheel.read_bytes()).hexdigest(),
                           consumers=2,native_builds=3,native_executed=False,
                           coverage=['isolated installed imports/resources','repeat install','invalid committed configuration and enrollment',
+                                    'installed chat listing, credential isolation, model forwarding and fake child verification',
+                                    'terminal noninteractive refusal and retired init refusal',
                                     'cross-project enrollment rejection','unsupported startup and advisory recovery',
                                     'same-version reviewed reinstall','uninstall retains config and other project'],
                           limitations=['No newer-version upgrade qualification','No supported service startup/stop',

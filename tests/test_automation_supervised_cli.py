@@ -1,5 +1,7 @@
-"""CLI integration uses temporary project state and fake local children only."""
+"""Legacy recovery/delivery contracts; new public init/run retirement is tested separately."""
 from contextlib import ExitStack
+from argparse import Namespace
+from pathlib import Path
 import io
 import unittest
 from unittest.mock import patch
@@ -32,6 +34,16 @@ class ShortTerminal(Terminal):
         return super().write(part)
 
 
+def legacy_cli(arguments):
+    """Test preserved private historical delivery logic, not retired public routes."""
+    values = {arguments[index][2:].replace('-', '_'): arguments[index+1]
+              for index in range(1, len(arguments), 2)}
+    for key in ('project', 'enrollment', 'task', 'checks'):
+        if key in values:
+            values[key] = Path(values[key])
+    return cli._supervised_cli(Namespace(command=arguments[0], **values))
+
+
 def call_cli(test, arguments, *, answer="APPROVE\nAPPROVE\n", terminal=True):
     incoming = Terminal(answer) if terminal else io.StringIO(answer)
     output, error = Terminal(), Terminal()
@@ -45,7 +57,7 @@ def call_cli(test, arguments, *, answer="APPROVE\nAPPROVE\n", terminal=True):
         stack.enter_context(patch("automation.supervised_observer.start"))
         stack.enter_context(patch("automation.supervised_run._observer", None))
         try:
-            result = cli.main(arguments)
+            result = legacy_cli(arguments)
         except SystemExit:
             test.fail("supervised command is not recognized by the CLI")
     return result, output.getvalue(), error.getvalue()
@@ -120,7 +132,7 @@ class SupervisedRunCliTests(unittest.TestCase):
 
         with patch("sys.stdout", output), patch("automation.cli._supervised", return_value=(report, 0)), \
              patch("automation.cli._notify_supervised", side_effect=notified, create=True) as notify:
-            self.assertEqual(cli.main(self.arguments), 0)
+            self.assertEqual(legacy_cli(self.arguments), 0)
         notify.assert_called_once()
 
     def test_failed_terminal_flush_does_not_notify_delivery(self):
@@ -129,7 +141,7 @@ class SupervisedRunCliTests(unittest.TestCase):
         with patch("sys.stdout", output), patch("sys.stderr", Terminal()), \
              patch("automation.cli._supervised", return_value=(report, 0)), \
              patch("automation.cli._notify_supervised", create=True) as notify:
-            self.assertEqual(cli.main(self.arguments), 2)
+            self.assertEqual(legacy_cli(self.arguments), 2)
         notify.assert_not_called()
 
     def test_short_terminal_write_does_not_notify_delivery(self):
@@ -137,7 +149,7 @@ class SupervisedRunCliTests(unittest.TestCase):
         with patch("sys.stdout", ShortTerminal()), patch("sys.stderr", Terminal()), \
              patch("automation.cli._supervised", return_value=(report, 0)), \
              patch("automation.cli._notify_supervised", create=True) as notify:
-            self.assertEqual(cli.main(self.arguments), 2)
+            self.assertEqual(legacy_cli(self.arguments), 2)
         notify.assert_not_called()
 
     def test_error_after_failed_delivery_token_uses_unknown_exit(self):
@@ -145,7 +157,7 @@ class SupervisedRunCliTests(unittest.TestCase):
         with patch("sys.stdout", FlushingTerminal()), patch("sys.stderr", Terminal()), \
              patch("automation.cli._supervised", return_value=(report, 2)), \
              patch("automation.cli._notify_supervised", side_effect=OSError("token close failed")):
-            self.assertEqual(cli.main(self.arguments), 3)
+            self.assertEqual(legacy_cli(self.arguments), 3)
 
 
 class SupervisedInitAndReconcileCliTests(unittest.TestCase):

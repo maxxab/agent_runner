@@ -15,7 +15,14 @@ jobs:
       - run: python -m pip install uv==0.12.19
       - run: python -m unittest discover -s tests -v
       - run: uv build
-      - run: python scripts/check_installation.py dist/agent_runner-0.1.0.dev0-py3-none-any.whl
+      - name: Verify the built wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheels=(dist/agent_runner-*.whl)
+          test "${#wheels[@]}" -eq 1
+          test -f "${wheels[0]}"
+          python scripts/check_installation.py "${wheels[0]}"
       - name: Validate all new repository commits and generated changelog
         shell: bash
         run: |

@@ -70,6 +70,12 @@ def _read_file(path):
         raise ValueError("input is unavailable or unsafe") from error
 
 
+def validate_model(model):
+    if not isinstance(model, str) or not _MODEL.fullmatch(model):
+        raise ValueError("invalid Codex model identifier")
+    return model
+
+
 def _checks(raw, names):
     value = fields(load_json(raw, max_bytes=_MAX_INPUT),
                    ("schema_version", "codex_timeout_seconds", "check_timeout_seconds", "checks"),
@@ -80,8 +86,7 @@ def _checks(raw, names):
     model = effort = None
     if "codex_model" in value:
         model, effort = value["codex_model"], value["codex_reasoning_effort"]
-        if not isinstance(model, str) or not _MODEL.fullmatch(model):
-            raise ValueError("invalid Codex model identifier")
+        validate_model(model)
         if not isinstance(effort, str) or effort not in _EFFORTS:
             raise ValueError("invalid Codex reasoning effort")
     limits = (value["codex_timeout_seconds"], value["check_timeout_seconds"])

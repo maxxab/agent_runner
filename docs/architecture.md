@@ -1,14 +1,57 @@
-# Architecture and complete supervised lifecycle
+# Architecture and supervised lifecycle
 
-This is the canonical architecture guide for the local `0.1.0.dev0` supervised
-single-task release. It describes the implementation in `automation/`, traced
-from the CLI through input capture, private state, execution, output and recovery.
-The [owner guide](project-owner.md) owns installation commands and operating
-instructions; the [release record](releases/2026-11-25-supervised-first-release.md)
-owns qualification evidence and limits. Diagrams describe source behavior, not
-proof of operational readiness on another project or host.
+## Current stateless owner-selected flow
 
-## Components and trust boundaries
+The [approved design](superpowers/specs/2026-12-01-owner-selected-issues-design.md)
+and [implementation plan](superpowers/plans/2026-12-01-owner-selected-issues.md)
+define current source. `cli.py` dispatches foreground `issues`/`work` to
+`fresh_work.py`. `config.load_current_context` validates committed configuration
+and documents at the checkout's current HEAD without reading private enrollment.
+`fresh_github.py` uses bounded authenticated gh GETs and the existing pagination
+parser for open issues, selected issue, comments and native dependencies.
+
+`work` holds a Linux abstract socket keyed by UID/repository, lists fresh issues,
+gets explicit owner selection, and builds one in-memory Review containing current
+remote/local evidence, linked documents pinned to the local HEAD, and the latest
+five first-parent commits starting at HEAD. Branch-qualified links are unresolved.
+Listing uses bounded issue pages and defers native dependency reads. Priority
+selection checks ranked candidates in order. Separate request budgets keep
+listing and ranking from consuming the selected issue review budget.
+Chat-started work uses the owner’s issue number or priority directive and
+the invoking chat’s effective model. An explicit owner model request takes
+precedence. The runner passes the selected identifier to Codex and does not
+retry with a different model. The child derives verification from the current plan and
+trusted project definitions. The chat summarizes the observed checks and
+surfaces consequential blockers. A child exit of zero reports
+`agent_finished` because the terminal contains the actual task outcome.
+
+For terminal-supervised work, the owner resolves instruction/acceptance context, attests responsibility for
+prior uncertain effects and separately approves the concrete run. Revalidation
+refreshes remote evidence and rechecks local state at the end of the refresh.
+Changed inputs refuse launch. Remote sampling can race with subsequent server
+edits. Fresh Git inspection disables optional writes so reporting status leaves
+the on-disk index cache untouched. The review compares a fingerprint of staged
+Git entries and displays changed paths and the tracked diff. A post-run change
+to HEAD, origin or checkout identity returns an unknown outcome.
+
+Execution reuses only the existing anonymous-input/process helpers for one
+`codex exec --ephemeral` with memory features disabled and ordered fixed argv
+checks. Output and final observations go to the terminal. There is no state
+registration, attempt, durable lock, exit observer, log or result file in this
+path. The live socket excludes only participating new-mode processes in the same
+host/network namespace; there is deliberately no cross-restart crash/replay gate.
+The owner accepted this operating limit. Trusted child programs/providers may
+retain data; actual selected-CLI no-session-persistence qualification is still
+required. New public stateful init/run are retired; explicit legacy recovery and
+advisory/native-disabled paths retain their established contracts.
+
+## Historical stateful release architecture
+
+The remaining diagrams describe the older qualified stateful artifact and its
+preserved private recovery implementation. The [owner guide](project-owner.md)
+owns current operating commands; the [historical release record](releases/2026-11-25-supervised-first-release.md)
+identifies that artifact's evidence. These diagrams do not qualify new stateless
+behavior or make its old state/observer part of a no-memory guarantee.
 
 The installed Python package uses the standard library and host Git. The
 foreground CLI delegates one approved task to the selected Codex executable,

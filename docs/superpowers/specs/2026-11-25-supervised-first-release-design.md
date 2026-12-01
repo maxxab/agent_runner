@@ -1,5 +1,12 @@
 # Supervised single-task first release — approved design
 
+**Historical artifact contract:** the 1 December owner-approved
+[stateless design](2026-12-01-owner-selected-issues-design.md) supersedes new
+work-selection/execution direction. Current source retires public stateful
+init/run and preserves explicit legacy recovery. The qualified stateful wheel
+and evidence below remain preserved; its persistent safety records are not an
+exception to the owner's new zero-workflow-persistence requirement.
+
 **Status:** Owner approved on 25 November 2026 after independent design review;
 implemented, independently source-reviewed and qualified by one separately
 authorized live provider run on the synthetic fixture. The

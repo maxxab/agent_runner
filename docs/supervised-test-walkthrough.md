@@ -1,263 +1,94 @@
-# Try one supervised task, step by step
+# Test fresh issue selection and stateless work
 
-This walkthrough is for the local supervised first release on the qualified
-Linux/WSL2 host. It prepares a test; writing this guide did not run a new task.
-Use the existing [owner guide](project-owner.md) for installation, project setup
-and recovery, and the [release record](releases/2026-11-25-supervised-first-release.md)
-for completed release evidence.
+Install the reviewed wheel using the [owner guide](project-owner.md). In the
+chat workflow, the owner's issue number or priority choice starts routine
+work and testing. The optional terminal-supervised workflow below uses
+separate approvals. See the [live User Admin trial](releases/2026-12-01-owner-selected-stateless-source.md#live-chat-workflow-and-issue-closure)
+for the verified result.
 
-## What you are testing
+## Chat-started work
 
-Ask the runner to create one small text file, run the project's existing checks,
-report the result, and stop. You then read the file and decide whether to accept
-it. This checks the supervised workflow without asking for a product feature.
+1. In an opted-in disposable checkout, ask the chat to read the skill and resume
+   work. Verify the installed `0.1.0rc7` candidate and select a small test issue
+   with a trusted local check described in its plan.
+2. Verify that `issues --from-chat` lists open issues without a terminal prompt.
+   Verify that `work --from-chat` requires either `--issue NUMBER` or `--priority`,
+   and that each choice selects the intended current issue.
+   Verify that `--chat-model` reaches Codex, an explicit owner `--model` takes
+   precedence, and missing model information stops before launch. Verify that the shared
+   GitHub credential or an owner-provided file supports issue listing and
+   that both inherited GitHub token variables stay out of the Codex capability
+   probes and task environment.
+3. Verify that the child assesses the latest local history, derives checks
+   from current project evidence and runs them without terminal input.
+4. Review the final changes and the agent's check results. A critical ambiguity
+   should be surfaced to the chat, with no fabricated check result. Verify that
+   no runner workflow records or resumable local session are created.
+5. Verify that a changed HEAD, origin or checkout identity is reported as an
+   unknown outcome. Inspect the checkout before a new invocation.
+6. Verify that the parent chat posts one evidence-based follow-up to the
+   selected GitHub issue on completion or a stop. For a stopped run, the comment
+   should explain the blocker or uncertainty and include only observed results.
+   Check that listing alone produces no comment and that the issue stays open
+   unless the owner separately authorized closure.
 
-You are the operator: the person who approves the run and reviews its result.
-The runner does not choose another task, approve itself, or work unattended
-through a list. That autonomous mode is deferred to v0.2.
+## Terminal-supervised compatibility
 
-Use these three decisions throughout the test:
+1. Set `PROJECT` to the absolute path of a trusted opted-in checkout and
+   `CHECKS` to the owner-controlled checks file. Use the reviewed project-local
+   `agent-runner` executable. Verify the candidate version and wheel digest. Confirm the current committed configuration and
+   instructions. Preserve existing changes and historical records.
+2. Run `agent-runner issues --project "$PROJECT"` in a foreground terminal.
+   Review the trust/read opt-in and type APPROVE. Verify the refreshed list
+   includes every open issue within complete bounded pagination, with priority
+   labels or unknown/ambiguous priority, readiness blockers and a dependency status of `not_checked`. It must not
+   select an issue or launch a task. An empty list means no work to select.
+3. For a separately authorized test task, run
+   `agent-runner work --project "$PROJECT" --checks "$CHECKS"`.
+   Approve the inspection and verify the list is refreshed again. Select a real
+   open issue number yourself. Prefer a small issue with clear acceptance.
+   For the priority route, type `priority` instead. Verify the runner displays
+   the highest configured eligible priority (lower issue number on a tie), and
+   still requires separate execution approval.
+4. Review current issue/comments/dependencies, instruction links, HEAD, index,
+   tracked changes, untracked/ignored paths and the latest five first-parent commits starting at local HEAD, or fewer for a short history.
+   Add explicit `--related-path` options for source context. Verify that a GitHub link to a different ref is surfaced as unresolved. Missing required instructions,
+   unaccepted prerequisites, unknown/open dependencies or dirty execution inputs
+   need resolution; do not erase changes or bypass state to make a test pass.
+5. Verify issue selection alone starts no Codex. To test refusal, decline the
+   responsibility statement or final execution approval and verify no task runs.
+   On another invocation, verify no old issue choice is reused.
+6. Only after authorization for an actual run, confirm current prerequisite
+   acceptance/instruction completeness and prior-run responsibility. Approve the
+   displayed task, checks, limits, executable and model settings separately.
+   Verify current inputs again; changed evidence must refuse launch.
+7. Observe one fresh ephemeral Codex session, then required checks in order.
+   Review terminal output and final checkout changes. Completion means commands
+   passed, not accepted edits. UNKNOWN/missing output requires manual process,
+   checkout and external-effect inspection before a new approval.
+8. Compare the runner workflow paths and the selected Codex profile’s session,
+   archived-session and memory directories before and after the run. Record any
+   unexpected changes and verify the task result and local diff by hand. Record
+   owner acceptance separately from the observed command exit codes.
 
-| Decision | Meaning | Example |
-| --- | --- | --- |
-| Succeeded | The step matches its expected result. | Every agreed check passed and the new text is correct. |
-| Needs review | Something is unexpected or unclear; inspect before continuing. | An extra file changed, or a test was skipped. |
-| Needs improvement | You found a specific problem to fix. | The requested sentence is missing. Write down the correction before approving another run. |
+The runner cannot remember an interrupted task across invocations. This limit
+was explicitly accepted by the owner. Do not look for a saved stateless run in
+legacy supervised-status, and do not claim external programs/providers retain
+no data. Existing historical records stay preserved.
 
-## 1. Choose the approved project and checkout
+## Repeatable local checks
 
-Ask the project owner to identify the exact checkout, private enrollment file
-and installed runner. A checkout is the project folder where the task will work.
-Use an already approved clean, disposable checkout at its enrolled commit.
-Do not use a project with unfinished changes or create a new checkout without
-the project's authorization.
-
-Replace these example paths with the actual approved paths. They are placeholders,
-not a request to create folders or enrollment files:
-
-```sh
-PROJECT=/absolute/path/to/approved-disposable-checkout
-ENROLLMENT=/absolute/private/path/to/project-enrollment.json
-RUNNER="$PROJECT/.agent-runner/venv/bin/agent-runner"
-TASK=/absolute/private/path/to/new-trial-task.txt
-CHECKS=/absolute/private/path/to/reviewed-checks.json
-```
-
-The task and checks files must be outside the checkout, in an owner-controlled
-private directory. Use a new task filename; preserve existing files and evidence.
-
-**Verify:** the owner confirms that the paths belong to this project, the
-installation/setup is complete, and the intended test is authorized. If setup
-is missing, follow the owner guide first; do not guess the enrollment contents.
-
-**Existing User Admin example:** its accepted trial is in
-`/home/faris/.local/share/agent-runner-trials/user-admin-20261125`.
-It already contains accepted, uncommitted documentation edits. Review those
-results first; do not rerun this test there or erase the edits to make it clean.
-Its earlier approval covered one run and has already been used.
-
-## 2. Check the starting point
-
-For a trusted checkout, inspect:
-
-```sh
-git -C "$PROJECT" status --short
-git -C "$PROJECT" rev-parse HEAD
-git -C "$PROJECT" remote get-url origin
-"$RUNNER" doctor --project "$PROJECT" --enrollment "$ENROLLMENT"
-"$RUNNER" supervised-status --project "$PROJECT" --enrollment "$ENROLLMENT"
-```
-
-Git inspection can run repository-configured filters. Inspect only a checkout
-you trust. Record the starting commit shown by `rev-parse HEAD` privately.
-
-**Verify:**
-
-- `git status --short` is empty. The commit and remote match the reviewed enrollment.
-- Doctor reports `configuration_valid: true`. Its `execution_enabled: false` and
-  native runtime unavailable message are expected: doctor describes the separate
-  advisory/native path, not whether the supervised test succeeded.
-- Supervised status reports `ready`.
-- `RUNNER_TRIAL.md` does not already exist, including as an ignored file.
-- Inspect existing ignored files too; only expected environments/caches should
-  be present. The owner guide explains their handling.
-
-**Needs review:** dirty files, a wrong commit/remote, missing setup, or `unresolved`
-state. Stop and ask the owner to resolve that specific issue. Do not delete state,
-reset files or repeat `supervised-init` to get past it.
-
-## 3. Prepare one clear task
-
-Save this text as the new private file selected by `TASK`:
-
-```text
-Create RUNNER_TRIAL.md in the project root with exactly these contents:
-
-# Runner trial
-
-This file was created during an approved supervised runner test.
-
-Do not change any existing file. Do not install dependencies, commit, push,
-open a pull request, or deploy. Stop after creating the file and reporting it.
-The runner will execute the separately approved project checks afterward.
-```
-
-**Verify:** read the task yourself. The target file is new, its contents are
-clear, and there is only one requested change. Task wording guides trusted
-commands; it is not a technical barrier against other effects.
-
-## 4. Review the checks before running
-
-Use the project's reviewed checks file. Its check names must exactly match the
-enrolled `required_checks`. Do not remove a check to make the test pass.
-
-For example, **only for a project enrolled with just `unit`**, a Python unittest
-project could use:
-
-```json
-{
-  "schema_version": 1,
-  "codex_timeout_seconds": 900,
-  "check_timeout_seconds": 300,
-  "checks": {
-    "unit": ["python3", "-m", "unittest", "discover", "-s", "tests"]
-  }
-}
-```
-
-This allows up to 15 minutes for Codex and 5 minutes per check. Replace the
-example command with the project's actual approved command. A project requiring
-`unit` and `links`, such as the accepted User Admin trial, needs both entries.
-The command must find the correct installed project dependencies.
-
-If a particular model/effort is required, supply both optional fields as described
-in the owner guide. Then verify the CLI's actual reported settings in its log;
-the requested settings alone are not proof.
-
-**Verify:** the checks file belongs to the operator, is not writable by other
-users, is not a symlink, and contains all required checks. Read the actual test
-output later: exit 0 with zero tests or unexpected skips needs review.
-
-## 5. Approve and start the single run
-
-Use a dedicated foreground terminal where you can see prompts and stay available:
+From the runner source checkout:
 
 ```sh
-"$RUNNER" supervised-run --project "$PROJECT" --enrollment "$ENROLLMENT" --task "$TASK" --checks "$CHECKS"
-run_exit=$?
-echo "Runner exit code: $run_exit"
+python3 -B -m unittest discover -s tests -p 'test_automation_fresh*.py' -v
+uv build
+python3 -B scripts/check_installation.py dist/agent_runner-0.1.0rc7-py3-none-any.whl
 ```
 
-First read the Git-inspection warning. Then read the detailed run summary:
-checkout, starting commit, task, check commands, executable and time limits.
-Type `APPROVE` at each approval prompt only if the displayed information matches
-what you reviewed. Otherwise decline and investigate; do not automatically answer
-the prompts with a script.
-
-**Verify:** this is exactly one intended run in the correct project. Keep the
-terminal open until the command exits. Save the attempt ID and private log paths
-from the report. Do not paste raw private logs into Git.
-
-## 6. Check the command result
-
-Read the final report and the logs it names. A normal successful result includes:
-
-- Runner exit code `0` and report `status: completed`.
-- `codex_exit: 0` and every required check listed with exit code `0`.
-- `head_changed: false` and `index_changed: false`, because this task forbids commits
-  and staging changes. `final_head` matches the starting commit.
-- `review_required: true`. This is expected even when commands passed.
-
-**Example:** Codex exits 0, `unit` runs the expected tests and passes, and the report
-lists the new file. The command step succeeded; the file still needs your review.
-
-**Needs review:** a failed check, missing check, unexpected skip, extra change,
-or different CLI settings. Later checks stop after the first failed check, so
-missing later results are not passes. If Codex fails, checks are not run.
-
-**Uncertain result:** `unknown`, a timeout, an interrupted terminal, or a missing
-complete report. Follow step 9 before considering another run.
-
-## 7. Read the actual changes
-
-For the same trusted checkout:
-
-```sh
-git -C "$PROJECT" status --short
-git -C "$PROJECT" diff --stat
-git -C "$PROJECT" diff
-git -C "$PROJECT" diff --cached
-git -C "$PROJECT" diff --check
-git -C "$PROJECT" ls-files --others --exclude-standard
-git -C "$PROJECT" status --short --ignored
-git -C "$PROJECT" rev-parse HEAD
-cat "$PROJECT/RUNNER_TRIAL.md"
-```
-
-**Verify:** only `RUNNER_TRIAL.md` is new, it contains exactly the requested title
-and sentence, existing files are unchanged, the staged diff is empty, and HEAD
-still matches the starting commit. Inspect any new ignored output too.
-
-`git diff` does not show a new untracked file's contents. That is why you also
-list untracked files and read the file with `cat`.
-
-**Succeeded:** checks passed and your file review matches the task.
-**Needs improvement:** the sentence is wrong or another file changed. Preserve
-the result, describe the exact problem and arrange an approved correction.
-Do not call an incorrect result accepted just because the checks passed.
-
-## 8. Check that the runner has finished
-
-After the foreground command exits:
-
-```sh
-"$RUNNER" supervised-status --project "$PROJECT" --enrollment "$ENROLLMENT"
-```
-
-**Verify:** `status: ready`. A brief lock immediately after exit can mean the
-observer is still finishing; wait briefly and check status again. A persistent
-lock or `unresolved` state needs investigation.
-
-`ready` means the runner's state permits another attempt. It does not mean the
-files were accepted, the checkout is clean, or another run is approved. A `pending`
-field may still name the previous attempt after valid clearance; use the top-level
-status and the owner guide to interpret it.
-
-## 9. Handle failure or uncertainty
-
-| What happened | What to do |
-| --- | --- |
-| A test failed, but there is a complete report | Read the failing check's log and inspect the changes. Identify whether the task caused the failure or the environment/test already had a problem. Do not weaken checks. |
-| Text is incorrect, but tests passed | Record the exact wording correction. This is a task-quality problem; tests did not establish that the writing was correct. |
-| Timeout, `unknown`, missing report, or `unresolved` | Stop. Ask the owner to inspect the original checkout, processes, logs and possible outside effects. Do not immediately retry. |
-| State is missing or damaged | Use the owner guide's recovery process. Do not delete or recreate registration/state. |
-
-Only after the facts are understood may an operator explicitly reconcile an
-uncertain attempt using the owner guide. Reconciliation records a decision;
-it does not stop processes or repair files. A later run needs its own approval,
-a clean checkout at the enrolled base and all ordinary checks again.
-
-## 10. Record your decision
-
-Keep a short result in the existing project review/backlog location. Keep raw
-logs, enrollment and runtime records in private storage outside Git.
-
-```text
-Task: Create RUNNER_TRIAL.md with the agreed title and sentence.
-Attempt: <ID from this run>
-Commands/checks: <actual result and test count>
-File review: <actual files checked and whether their contents match>
-Final runner status: <actual status>
-Decision: Succeeded / Needs review / Needs improvement
-Next action: <none, or the precise correction/investigation needed>
-```
-
-Example successful decision: “Codex and all required checks passed. Only the new
-file changed; its text is correct. HEAD/index unchanged. Runner status is ready.
-Accepted for this test.”
-
-Example improvement decision: “Checks passed, but the sentence is missing.
-Not accepted. Correct only the missing sentence in a separately approved task.”
-
-Accepting the test does not commit, merge, publish or deploy its changes. The
-project owner decides their disposition through the existing project workflow.
+The fixtures cover issue listing, selection by number and priority, separate
+approval, rejection after input changes, byte-for-byte index preservation,
+ephemeral subprocess arguments, ordered checks and uncertainty after execution.
+The wheel check installs into disposable consumers and compiles native artifacts.
+Use the [historical release record](releases/2026-11-25-supervised-first-release.md)
+for the earlier stateful trial and recovery evidence.

@@ -1,14 +1,27 @@
 # agent_runner
 
-Dedicated runner project, extracted from development-standards. Local package
-version **0.1.0.dev0** provides the supervised single-task first release for a
-trusted operator on the qualified Linux/WSL2 host. It passed independent source
-review, failure tests, an authorized live run on a synthetic fixture and one
-approved User Admin documentation task. See the [release record](docs/releases/2026-11-25-supervised-first-release.md)
-for the exact artifact, evidence and limits, and the
-[owner guide](docs/project-owner.md) for project opt-in and per-run approval.
-The package is unpublished; automatic service startup and the original hardened
-runtime remain unavailable with their release gates open.
+Dedicated runner project, extracted from development-standards. Current source
+adds fresh owner-selected GitHub work with **no runner workflow persistence**:
+
+Ask the chat to read the **agent-runner** skill and resume work in an opted-in
+project. The skill starts the installed runner with this command.
+
+```sh
+agent-runner issues --project /absolute/project --from-chat
+agent-runner work --project /absolute/project --from-chat --issue NUMBER --chat-model "$CHAT_MODEL"
+```
+
+The runner lists current issues. The owner names an issue or tells the chat to
+use priority order, which the chat passes as `--priority`. One ephemeral Codex invocation reviews the selected
+issue, does the local work and chooses checks from the issue and plan. The chat
+reports the results. The chat supplies its effective model identifier. An explicit
+owner model request takes precedence. Keep owner questions for consequential uncertainty or
+actions outside the authorized scope.
+
+The unpublished **0.1.0rc7** candidate adds automatic GitHub credential discovery.
+The 0.1.0rc4 chat workflow passed the live User Admin trial.
+See the [owner guide](docs/project-owner.md) and [release evidence](docs/releases/2026-12-01-owner-selected-stateless-source.md).
+Automatic service startup and the original hardened runtime remain unavailable.
 
 For a simple explanation and a small example task with a verification checklist,
 use the [supervised test walkthrough](docs/supervised-test-walkthrough.md).
@@ -16,6 +29,10 @@ use the [supervised test walkthrough](docs/supervised-test-walkthrough.md).
 The [architecture guide](docs/architecture.md) explains the complete supervised
 lifecycle with component, sequence and state diagrams, including normal-exit
 clearance and explicit recovery.
+
+Agents changing the implementation should start with the
+[maintainer handoff](docs/maintainer-handoff.md), including current limitations,
+pending proposals, protected state and verification guidance.
 
 The installed `agent-runner doctor` and `preview` commands provide read-only
 advisory reports. Python >=3.12 and Git are required; ordinary Python runtime
@@ -31,7 +48,7 @@ the canonical shared skill checkout/discovery path before using that workflow.
 
 Build/check from this checkout with `uv build` and
 `python3 -m unittest discover -s tests -v`. Then run
-`python3 scripts/check_installation.py dist/agent_runner-0.1.0.dev0-py3-none-any.whl`.
+`python3 scripts/check_installation.py dist/agent_runner-0.1.0rc7-py3-none-any.whl`.
 That check uses uv to install into separate disposable consumer environments and
 builds packaged native artifacts without running them. GCC 13 on Linux x86_64 is
 the checked native target; the installed package does not auto-build/activate them.

@@ -2,11 +2,36 @@
 
 This is the navigation and traceability index for the existing product requirements.
 It does not replace their detailed contracts or create another backlog. Latest
-checkpoint: [25 November first-release and admission progress](handoffs/2026-11-24-windows-visible-progress.md);
+checkpoint: [1 December maintainer handoff](maintainer-handoff.md).
+[Detailed first-release and admission history](handoffs/2026-11-24-windows-visible-progress.md);
 [bootstrap and permission checkpoint](handoffs/2026-11-24-bootstrap-progress.md) retains prior correction evidence;
 [preceding release progress](handoffs/2026-11-24-release-progress.md) retains baseline evidence. The current
 package offers the approved foreground supervised release described below;
 the original autonomous runtime's operational acceptance remains incomplete.
+
+## Owner-selected workflow revision, 1 December 2026
+
+Direct assignment `UA-RNR-OWNER-ISSUES-20261201-01` changes the current source
+workflow to fresh GitHub issue discovery, explicit owner selection by number or
+by configured priority, current
+issue/comments/documents/checkout review, and the latest five first-parent
+commits starting at local HEAD. No prior selection or task progress may choose the next assignment.
+The owner rejected new persistent safety records and explicitly allowed
+stateless execution while accepting responsibility for checking interrupted
+prior runs. Consequently this new mode cannot claim RNR-SUP-02's durable replay
+guard. Existing protected records must be preserved without automatic reuse.
+
+The chat workflow requires the owner’s explicit issue number or priority
+choice. That choice authorizes routine local work and verification. The
+ephemeral agent derives checks from the issue, plan and project guidance and
+reports actual results. It stops for consequential uncertainty that requires
+the owner. The optional terminal workflow retains fixed checks and approvals.
+
+The [revised design](superpowers/specs/2026-12-01-owner-selected-issues-design.md)
+and [implementation plan](superpowers/plans/2026-12-01-owner-selected-issues.md)
+describe this contract. The [release evidence](releases/2026-12-01-owner-selected-stateless-source.md)
+tracks the accepted terminal-supervised trial and the chat candidate’s
+verification separately.
 
 ## Authoritative sources
 
@@ -86,12 +111,14 @@ configuration, enrollment or a runtime grant. Do not copy it into consumer proje
 Installed versions alone are insufficient. [Experiment setup](experiment-setup.md)
 retains historical SDK/profile pins and is not a current activation runbook.
 
-Each project needs its own reviewed `.agent-runner/automation.json`, full approved
-revision/config digest/host binding, private enrollment and separate runtime state.
+Each project needs its own reviewed committed `.agent-runner/automation.json`
+and host binding. New stateless work reviews current HEAD/config afresh without
+private enrollment or runtime state. Historical recovery retains its original
+full-revision enrollment and protected state.
 Do not share enrollment, consumption, Store identity or account material between
-projects. Supported commands are advisory `doctor`/`preview` and the explicit
-`supervised-init`, `supervised-run`, `supervised-status` and
-`supervised-reconcile` foreground workflow; see the owner guide for behavior and
+projects. Supported current work commands are `issues`/`work`; `doctor`/`preview` remain
+advisory and `supervised-status`/`supervised-reconcile` preserve explicit historical
+recovery. Public `supervised-init`/`supervised-run` are retired; see the owner guide for behavior and
 recovery.
 
 ## Approved narrower supervised first release

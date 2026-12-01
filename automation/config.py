@@ -110,6 +110,30 @@ def _blob(project, revision, path):
     return _git(project, "cat-file", "blob", f"{revision}:{path}")
 
 
+def _configuration(project, revision, host_id, repo=None, expected=None):
+    raw = _blob(project, revision, ".agent-runner/automation.json")
+    if expected is not None and hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError("approved configuration digest changed")
+    data = load_json(raw)
+    fields(data, ("schema_version", "repository", "target_branch", "runner_host",
+                  "approvers", "documents", "required_checks", "selection"))
+    version(data["schema_version"])
+    if repo is not None and repository(data["repository"]) != repo:
+        raise ValueError("configuration repository does not match enrollment")
+    if string(data["runner_host"]) != host_id:
+        raise ValueError("configuration host does not match enrollment")
+    selection = fields(data["selection"], ("labels", "priorities", "max_candidates"))
+    repo = repository(data["repository"])
+    config = Config(repo, string(data["target_branch"]), host_id,
+                    strings(data["approvers"]), strings(data["documents"]),
+                    strings(data["required_checks"]), strings(selection["labels"], allow_empty=True),
+                    strings(selection["priorities"], allow_empty=True),
+                    integer(selection["max_candidates"], 100))
+    for document in config.documents:
+        _blob(project, revision, document)
+    return config, hashlib.sha256(raw).hexdigest()
+
+
 def load_context(project, enrollment_path, *, host_id):
     project = Path(project).resolve(strict=True)
     root = Path(os.fsdecode(_git(project, "rev-parse", "--show-toplevel")).rstrip("\n"))
@@ -128,25 +152,7 @@ def load_context(project, enrollment_path, *, host_id):
         raise ValueError("enrollment host does not match this host")
     if _git(project, "cat-file", "-t", revision).strip() != b"commit":
         raise ValueError("approved base must be a commit")
-    raw = _blob(project, revision, ".agent-runner/automation.json")
-    if hashlib.sha256(raw).hexdigest() != expected:
-        raise ValueError("approved configuration digest changed")
-    data = load_json(raw)
-    fields(data, ("schema_version", "repository", "target_branch", "runner_host",
-                  "approvers", "documents", "required_checks", "selection"))
-    version(data["schema_version"])
-    if repository(data["repository"]) != repo:
-        raise ValueError("configuration repository does not match enrollment")
-    if string(data["runner_host"]) != host_id:
-        raise ValueError("configuration host does not match enrollment")
-    selection = fields(data["selection"], ("labels", "priorities", "max_candidates"))
-    config = Config(repo, string(data["target_branch"]), host_id,
-                    strings(data["approvers"]), strings(data["documents"]),
-                    strings(data["required_checks"]), strings(selection["labels"], allow_empty=True),
-                    strings(selection["priorities"], allow_empty=True),
-                    integer(selection["max_candidates"], 100))
-    for document in config.documents:
-        _blob(project, revision, document)
+    config, _ = _configuration(project, revision, host_id, repo, expected)
     approvals, accepted = [], []
     for key in ("approvals", "accepted_dependencies"):
         if not isinstance(source[key], list) or len(source[key]) > 10000:
@@ -174,3 +180,14 @@ def load_context(project, enrollment_path, *, host_id):
                 raise ValueError(f"untrusted approver or duplicate issue in {key}")
             seen.add(number)
     return Context(config, revision, expected, tuple(approvals), tuple(accepted))
+
+
+def load_current_context(project, *, host_id):
+    """Read this invocation's HEAD/configuration, with no historical grants."""
+    project = Path(project).resolve(strict=True)
+    root = Path(os.fsdecode(_git(project, "rev-parse", "--show-toplevel")).rstrip("\n"))
+    if not root.is_absolute() or root.resolve(strict=True) != project:
+        raise ValueError("project must be the actual Git worktree root")
+    revision = _git(project, "rev-parse", "HEAD").decode("ascii").strip()
+    config, config_sha256 = _configuration(project, revision, host_id)
+    return Context(config, revision, config_sha256, (), ())
