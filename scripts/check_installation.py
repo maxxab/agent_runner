@@ -8,12 +8,15 @@ import socket
 import subprocess
 import sys
 import tempfile
+import tomllib
 import venv
 import zipfile
 
 
 def main():
     wheel = Path(sys.argv[1]).resolve(strict=True)
+    metadata = tomllib.loads((Path(__file__).resolve().parents[1] / 'pyproject.toml').read_text())['project']
+    distribution, version = metadata['name'], metadata['version']
     uv = shutil.which('uv')
     if uv is None:
         raise RuntimeError('uv is required for this development check')
@@ -22,6 +25,8 @@ def main():
         assert 'automation/control_runtime_root_entry.py' in names
         assert 'automation/fresh_github.py' in names and 'automation/fresh_work.py' in names
         assert 'tools/runner_idle_notifications.py' in names
+        licenses = {name.split('/licenses/', 1)[1] for name in names if '.dist-info/licenses/' in name}
+        assert licenses == {'LICENSE', 'NOTICE.md', 'automation/native/libmd/COPYING'}, licenses
         native = [n for n in names if n.startswith('automation/native/')]
         assert len(native) == 24, native
         assert all('automation/native/libmd/'+name in native for name in ('sha2.c','sha2.h','local-link.h','config.h','COPYING'))
@@ -52,14 +57,14 @@ def main():
             run([uv, 'pip', 'install', '--python', python, '--no-deps', wheel])
             # Identical second install must remain safe and usable.
             run([uv, 'pip', 'install', '--python', python, '--no-deps', wheel])
-            run([python, '-I', '-c', '''import automation, tools, importlib.metadata, pathlib
-assert importlib.metadata.version("agent-runner") == "0.1.0rc7"
+            run([python, '-I', '-c', '''import automation, tools, importlib.metadata, pathlib, sys
+assert importlib.metadata.version(sys.argv[1]) == sys.argv[2]
 for module in (automation, tools):
  p=pathlib.Path(module.__file__).resolve()
  assert "site-packages" in p.parts and ".agent-runner" in p.parts, p
 import automation.control_runtime_operational, automation.fresh_work, automation.fresh_github
 import tools.runner_idle_notifications
-'''])
+''', distribution, version])
             run([cli, '--help'])
             for command in ('issues', 'work'):
                 run([cli, command, '--help'])
@@ -176,7 +181,7 @@ else:
             assert not (runner / 'state').exists()
             assert json.loads(run(command))['configuration_valid']
             # Reinstall/update mechanics from the reviewed local wheel; no new version claimed.
-            run([uv,'pip','install','--python',python,'--no-deps','--reinstall-package','agent-runner',wheel])
+            run([uv,'pip','install','--python',python,'--no-deps','--reinstall-package', distribution,wheel])
             assert json.loads(run(command))['configuration_valid']
             consumers.append((project,enrollment,python,cli,raw))
         for i in (0,1):
@@ -200,7 +205,7 @@ else:
             run(command + sources + ['-o',root/('private' if private else 'validate')])
         run([compiler,'-std=c11','-Wall','-Wextra','-Werror','-O2',installed/'runtime_guardian.c','-o',root/'guardian'])
         # Uninstall one project's package; other remains functional, owner config retained.
-        run([uv,'pip','uninstall','--python',consumers[0][2],'agent-runner'])
+        run([uv,'pip','uninstall','--python',consumers[0][2], distribution])
         run([consumers[0][2],'-I','-c',
              'import importlib.util; assert importlib.util.find_spec("automation") is None; assert importlib.util.find_spec("tools") is None'])
         assert consumers[0][1].exists() and (consumers[0][0]/'.agent-runner/automation.json').exists()

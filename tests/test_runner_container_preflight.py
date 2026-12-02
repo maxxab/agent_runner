@@ -294,13 +294,14 @@ class CanaryTests(unittest.TestCase):
         self.assertEqual(result['stdout_raw_hex'], '7b7dff')
 
     def test_r4_backwards_wall_clock_cannot_extend_original_monotonic_limit(self):
-        state = self.state()
+        with patch.object(self.m.time, 'monotonic', return_value=136.00000000000003):
+            state = self.state()
         self.assertIn('deadline_monotonic', state, 'original monotonic deadline missing')
         with patch.object(self.m.time, 'time', return_value=state['start_epoch'] - 3600), \
                 patch.object(self.m.time, 'monotonic', return_value=state['cleanup_monotonic']):
             with self.assertRaises(ValueError):
                 self.m.ensure_admission(state)
-        self.assertEqual(state['deadline_monotonic'] - state['start_monotonic'], 120)
+        self.assertEqual(state['deadline_monotonic'], state['start_monotonic'] + 120)
 
     def test_explicit_create_budget_preserves_default_for_other_commands(self):
         calls = []

@@ -3,7 +3,7 @@
 Dedicated runner project, extracted from development-standards. Current source
 adds fresh owner-selected GitHub work with **no runner workflow persistence**:
 
-Start with the [owner guide](docs/project-owner.md) to opt in, configure and
+Start with the [owner guide](https://github.com/maxxab/agent_runner/blob/main/docs/project-owner.md) to opt in, configure and
 install the runner in your project. Installation leaves it idle. Ask the chat
 to read the **agent-runner** skill and resume work when you are ready.
 
@@ -20,7 +20,14 @@ different model. One ephemeral Codex child does the local work and runs relevant
 checks. The parent chat verifies the result, commits accepted work locally when
 required checks pass, and posts the issue follow-up within your permissions.
 
-The unpublished **0.1.0rc7** candidate adds automatic GitHub credential discovery.
+Once the candidate is on PyPI, install the pinned version in the opted-in
+project's existing `.agent-runner/venv`:
+
+```sh
+uv pip install --python "$PROJECT/.agent-runner/venv/bin/python" 'maxxab-agent-runner==0.1.0rc7'
+```
+
+The **0.1.0rc7** candidate adds automatic GitHub credential discovery.
 The 0.1.0rc4 chat workflow passed the live User Admin trial.
 See the [owner guide](docs/project-owner.md) and [release evidence](docs/releases/2026-12-01-owner-selected-stateless-source.md).
 Automatic service startup and the original hardened runtime remain unavailable.
@@ -50,7 +57,7 @@ the canonical shared skill checkout/discovery path before using that workflow.
 
 Build/check from this checkout with `uv build` and
 `python3 -m unittest discover -s tests -v`. Then run
-`python3 scripts/check_installation.py dist/agent_runner-0.1.0rc7-py3-none-any.whl`.
+`python3 scripts/check_installation.py dist/maxxab_agent_runner-0.1.0rc7-py3-none-any.whl`.
 That check uses uv to install into separate disposable consumer environments and
 builds packaged native artifacts without running them. GCC 13 on Linux x86_64 is
 the checked native target; the installed package does not auto-build/activate them.

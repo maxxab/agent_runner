@@ -1,0 +1,66 @@
+name: Verified PyPI release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  tag:
+    if: github.repository == 'maxxab/agent_runner'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Verify the release tag and source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          python scripts/check_release.py tag "$GITHUB_REF_NAME"
+  package:
+    needs: tag
+    uses: ./.github/workflows/package.yml
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact-id }}
+          path: release-input
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Verify the tested files
+        working-directory: release-input
+        env:
+          MANIFEST_SHA: ${{ needs.package.outputs.manifest-sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          stem="maxxab_agent_runner-${GITHUB_REF_NAME#v}"
+          wheel="$stem-py3-none-any.whl"
+          sdist="$stem.tar.gz"
+          test -f "$wheel"
+          test -f "$sdist"
+          test "$(find . -mindepth 1 | wc -l)" -eq 3
+          printf '%s  SHA256SUMS\n' "$MANIFEST_SHA" | sha256sum --check --strict
+          sha256sum -- "$wheel" "$sdist" | cmp SHA256SUMS -
+          mkdir ../publish-dist
+          cp -- "$wheel" "$sdist" ../publish-dist/
+      - name: Publish with PyPI Trusted Publishing and attestations
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: publish-dist/
+          attestations: true

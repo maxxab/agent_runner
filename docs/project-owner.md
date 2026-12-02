@@ -1,6 +1,6 @@
 # Project-owner installation, fresh work and recovery
 
-The chat-started workflow is available in the unpublished `0.1.0rc7` candidate.
+The chat-started workflow is available in the `maxxab-agent-runner` release candidate `0.1.0rc7`.
 The [release evidence](releases/2026-12-01-owner-selected-stateless-source.md)
 records the live `0.1.0rc4` chat trial and the model-selection changes in
 `0.1.0rc5`.
@@ -80,7 +80,7 @@ from the parent chat. The runner's GitHub adapter uses read-only requests.
 
 Owner chats first read the canonical agent-runner skill and POLICY.md under
 `/home/faris/development-standards`. Use an opted-in trusted project on Linux
-or WSL2 with Python 3.12 or newer, Git, `uv`, `gh`, and a reviewed wheel. Live
+or WSL2 with Python 3.12 or newer, Git, `uv`, and `gh`. Live
 work also needs a locally available `codex` CLI that supports ephemeral mode
 and the required memory controls. See the authentication options below.
 Inspect an existing `.agent-runner/venv` before reuse; preserve foreign files.
@@ -115,29 +115,26 @@ gh auth login --hostname github.com --web --skip-ssh-key
 Keep token values out of chat, command arguments and project files. GitHub
 failures and incomplete evidence have no cached fallback.
 
-### Install the reviewed wheel
+### Install in the project environment
 
-After explicit opt-in, set PROJECT to the actual absolute consumer Git root and
-WHEEL to the reviewed absolute wheel. Before running commands, inspect
-.agent-runner/venv: proceed only if absent, or positively identified as this owner's
-existing environment. Apply consumer ignore rules for venv/logs/state before
-installation. Preserve foreign files and resolve ownership before proceeding.
-From that project:
+Set `PROJECT` to the absolute Git root of the opted-in consumer. Inspect
+`.agent-runner/venv` before reusing it and preserve any foreign environment.
+Add `.agent-runner/venv/`, `.agent-runner/logs/`, and `.agent-runner/state/` to
+the project's Git ignore rules. Create the venv with `python3 -m venv` only
+if it is absent, using Python 3.12 or newer.
 
 ```sh
 python3 -m venv "$PROJECT/.agent-runner/venv"
-uv pip install --python "$PROJECT/.agent-runner/venv/bin/python" --no-deps "$WHEEL"
+uv pip install --python "$PROJECT/.agent-runner/venv/bin/python" 'maxxab-agent-runner==0.1.0rc7'
 "$PROJECT/.agent-runner/venv/bin/python" -I -c 'import automation; print(automation.__file__)'
 "$PROJECT/.agent-runner/venv/bin/agent-runner" --help
 ```
 
-The import must resolve under this project's venv, never either checkout. On a
-repeat install reuse only an identified owner-managed venv and the exact same
-reviewed wheel; rerun the install and checks. Do not overwrite a foreign directory.
-Ignore .agent-runner/venv, logs and state in the consumer's Git rules. No editable
-installs or PYTHONPATH. `uv` is a development installer; the runner doesn't import it.
-If venv's pip bootstrap is unavailable, use `uv venv --python /usr/bin/python3`
-with that same exact venv path; do not silently replace an existing environment.
+The import must resolve under the project venv. On repeat installs, reuse the
+identified project venv and install the same pinned version. If pip bootstrap is
+unavailable, create the absent environment with `uv venv --python /usr/bin/python3`.
+For an offline install, pass the absolute path of the reviewed wheel to
+`uv pip install` in place of the PyPI requirement.
 
 ### Committed configuration and optional supervised checks
 
@@ -280,9 +277,21 @@ evidence in their original protected locations. The updated CLI refuses
 
 ## Update or uninstall
 
-Install a reviewed replacement wheel into the same owned project venv. For an
-explicit same-version replacement, use `--reinstall-package agent-runner`.
+For an update, pin the reviewed replacement version in the install command.
+For a same-version replacement use `--reinstall-package maxxab-agent-runner`.
 Verify the isolated import and installed `issues --help` and `work --help`.
-Use `uv pip uninstall --python "$PROJECT/.agent-runner/venv/bin/python" agent-runner`
-to remove the package while retaining the project's configuration and any
+
+An existing local runner wheel used the distribution name `agent-runner`.
+Before migration, identify that exact owner-installed wheel in the project
+venv, verify its digest against the release evidence, and keep it for recovery.
+Download the new wheel from PyPI and verify its release digest before removing
+the verified legacy installation. In the same idle project venv, uninstall
+`agent-runner` and then install the downloaded wheel. The two distributions
+share CLI and Python files. If installation fails, remove any partial
+`maxxab-agent-runner` installation and reinstall the reviewed legacy wheel.
+Use `maxxab-agent-runner` for PyPI installs. PyPI's `agent-runner` belongs to
+another project.
+
+Use `uv pip uninstall --python "$PROJECT/.agent-runner/venv/bin/python" maxxab-agent-runner`
+to remove the distribution while retaining the project's configuration and
 historical recovery evidence.

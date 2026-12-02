@@ -32,7 +32,7 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
 | Repository | `/home/faris/agent_runner`, [maxxab/agent_runner](https://github.com/maxxab/agent_runner) |
 | Branch | Existing `main`; no branches, worktrees or force pushes under current project rules |
 | Baseline before the stateless changes | Local HEAD and remote `main` both observed at `65d5f7813a415168e580d4e53f3f220aa3e16c8c` on 1 December |
-| Package | `agent-runner`, unpublished stateless candidate `0.1.0rc7` |
+| Package | `maxxab-agent-runner`, stateless release candidate `0.1.0rc7` |
 | Historical release | Stateful supervised v0.1: one approved task, foreground operator, ordered checks, result report and manual review |
 | Autonomous release | Deferred to v0.2; original G1–G6 work and five operational gates remain open |
 | Current workflow | Fresh, stateless owner-selected work. See the source verification record above. |

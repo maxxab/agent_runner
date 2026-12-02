@@ -1,36 +1,72 @@
 name: Runner package and source checks
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+    outputs:
+      artifact-id:
+        value: ${{ jobs.package.outputs.artifact-id }}
+      manifest-sha:
+        value: ${{ jobs.package.outputs.manifest-sha }}
 permissions:
   contents: read
 jobs:
   package:
     runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      manifest-sha: ${{ steps.manifest.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
-      - run: python -m pip install uv==0.12.19
+      - run: python -m pip install uv==0.12.19 twine==7.0.0
       - run: python -m unittest discover -s tests -v
-      - run: uv build
-      - name: Verify the built wheel
+      - name: Build and verify both distributions
         shell: bash
         run: |
           set -euo pipefail
-          wheels=(dist/agent_runner-*.whl)
-          test "${#wheels[@]}" -eq 1
-          test -f "${wheels[0]}"
-          python scripts/check_installation.py "${wheels[0]}"
-      - name: Validate all new repository commits and generated changelog
+          uv build --no-create-gitignore --out-dir release-dist
+          wheel=(release-dist/*.whl)
+          sdist=(release-dist/*.tar.gz)
+          test "${#wheel[@]}" -eq 1
+          test -f "${wheel[0]}"
+          test "${#sdist[@]}" -eq 1
+          test -f "${sdist[0]}"
+          python -m twine check --strict "${wheel[0]}" "${sdist[0]}"
+          uv build --wheel --no-create-gitignore --out-dir rebuilt "${sdist[0]}"
+          python scripts/check_release.py archives "${sdist[0]}" "${wheel[0]}" "rebuilt/${wheel[0]##*/}"
+          python scripts/check_installation.py "${wheel[0]}"
+          python scripts/check_installation.py "rebuilt/${wheel[0]##*/}"
+      - name: Validate repository commits and generated changelog
         shell: bash
         run: |
           set -euo pipefail
-          MESSAGE=$(mktemp)
-          trap 'rm -f "$MESSAGE"' EXIT
-          for COMMIT in $(git rev-list --reverse HEAD); do
-            git show -s --format=%B "$COMMIT" > "$MESSAGE"
-            python .development-standards/standards.py validate-message "$MESSAGE"
+          message=$(mktemp)
+          trap 'rm -f "$message"' EXIT
+          for commit in $(git rev-list --reverse HEAD); do
+            git show -s --format=%B "$commit" > "$message"
+            python .development-standards/standards.py validate-message "$message"
           done
           python .development-standards/standards.py changelog --check
+      - name: Record tested distribution hashes
+        if: github.ref_type == 'tag'
+        id: manifest
+        working-directory: release-dist
+        run: |
+          sha256sum -- *.whl *.tar.gz > SHA256SUMS
+          echo "sha=$(sha256sum SHA256SUMS | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Upload tested distributions
+        if: github.ref_type == 'tag'
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-${{ github.sha }}
+          path: release-dist/
+          if-no-files-found: error
+          retention-days: 14
