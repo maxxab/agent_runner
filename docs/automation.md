@@ -9,6 +9,8 @@ environment file, with an explicit `--github-env-file` taking precedence.
 File-supplied credentials are scoped to the GitHub CLI child. Codex
 capability checks and task execution exclude inherited GitHub tokens.
 The ephemeral child selects and reports checks from current project evidence.
+After the runner exits, the invoking chat reviews the changes and commits
+verified work locally as described in the [owner guide](project-owner.md#local-commits-after-verification).
 The invoking chat records its verified thread ID on the selected issue and
 posts one outcome comment after the attempt finishes or stops. The
 [owner guide](project-owner.md#github-chat-references-and-follow-up) describes

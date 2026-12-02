@@ -37,6 +37,17 @@ in the runner output. An unsupported model fails without a fallback.
 `agent_finished` means the ephemeral process exited successfully. Read its
 test results and any blocker before treating the work as complete.
 
+### Local commits after verification
+
+After the runner exits, the parent chat reviews the changes against the issue
+and commits completed work locally when its required checks pass. Selecting an
+issue authorizes this routine commit within project rules. The parent stages
+only verified changes for the issue and may commit independent, verified changes
+separately. Dependent changes are verified and committed together. If checks
+fail or cannot run, the outcome is still uncertain, or you asked to keep the
+edits uncommitted, the parent preserves the affected edits and reports their
+status. With no changes, it skips the commit. Pushing requires your authorization.
+
 ### GitHub chat references and follow-up
 
 The parent chat records its verified `Codex chat ID` on the selected issue.
@@ -51,8 +62,10 @@ The parent also posts one outcome comment when the attempt finishes or stops.
 If work has already stopped before the chat can record its new reference,
 the outcome comment carries it. The comment records the outcome, main changes,
 checks that passed, failed or were skipped, and any remaining blocker or next
-step. If the outcome is uncertain, the comment says so. If the chat cannot
-post or verify delivery, it reports that in chat. Issue closure requires
+step. It includes the commit hash and whether it is local or confirmed pushed,
+or explains any edits left uncommitted. If the outcome is uncertain, the
+comment says so. If the chat cannot post or verify delivery, it reports that
+in chat. Issue closure requires
 separate authorization. The runner itself only reads GitHub.
 
 ## Install and configure the selected project

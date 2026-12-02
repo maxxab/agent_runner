@@ -26,16 +26,24 @@ for the verified result.
    no runner workflow records or resumable local session are created.
 5. Verify that a changed HEAD, origin or checkout identity is reported as an
    unknown outcome. Inspect the checkout before a new invocation.
-6. On a disposable issue with no chat reference, verify the first parent adds
+6. After the runner exits, verify that the parent commits only the issue's
+   accepted changes with passing required checks. Inspect the commit and
+   confirm that it is local. Repeat with a failed or unavailable required
+   check, an uncertain outcome, and an owner request to keep edits uncommitted.
+   In each case, verify that affected edits are preserved and the parent
+   explains why it skipped the commit. With no changes, expect no commit.
+   For independent work, verify that a passing change can be committed on
+   its own when its checks cover the content being committed.
+7. On a disposable issue with no chat reference, verify the first parent adds
    one `Codex chat ID` line under **References**, preserving the existing body.
    Resume in the same chat and verify that the ID is not added again. Rename
    the chat and confirm the ID still prevents a duplicate.
-7. Resume from another parent chat and verify it adds a start comment with
+8. Resume from another parent chat and verify it adds a start comment with
    its own ID while preserving the earlier reference. Repeat with a third
    chat and verify it can locate both earlier chats when it has access. For
    priority selection, verify the reference goes on the issue actually selected
    by the runner and the write waits for child startup or the end of the attempt.
-8. Verify the parent posts one evidence-based outcome comment on completion
+9. Verify the parent posts one evidence-based outcome comment on completion
    or stop, including a new reference if it could not be recorded earlier and
    can now be verified. For a stopped run, include the blocker or uncertainty
    and only observed results. Simulate an uncertain write and confirm that the
@@ -43,7 +51,8 @@ for the verified result.
    read-only requests produce no writes, and that the issue stays open unless
    the owner separately authorized closure. With no verified chat ID, expect a
    notice in chat and an outcome comment without a chat reference when writing
-   that comment is permitted.
+   that comment is permitted. Confirm the comment reports the commit hash
+   and publication status, or explains why edits remain uncommitted.
 
 ## Terminal-supervised compatibility
 
