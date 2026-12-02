@@ -61,6 +61,7 @@
 - **release:** clarify current supervised acceptance evidence ([2fb3290dca66](https://github.com/maxxab/agent_runner/commit/2fb3290dca6607ea3e4a908e094ff7659d99ca8f))
 - **runner:** document GitHub chat references ([2120e89c973d](https://github.com/maxxab/agent_runner/commit/2120e89c973d8ef18f4d6bb01cdeccb1124af9c1))
 - **runner:** document verified local commits ([97bc0ad501c5](https://github.com/maxxab/agent_runner/commit/97bc0ad501c5bcd0a20780a9f4b419c6da9a3101))
+- **runner:** clarify current architecture and operating guides ([f78119274bda](https://github.com/maxxab/agent_runner/commit/f78119274bdafbb723a8b6023b46de1b9d38c216))
 
 ### Testing
 
