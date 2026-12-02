@@ -1,5 +1,7 @@
 # Automation commands and evidence contracts
 
+## Current stateless commands
+
 The chat entry points are `issues --project PATH --from-chat` for listing and
 `work --project PATH --from-chat --issue NUMBER` or `--from-chat --priority` for
 the owner's explicit selection. Chat work requires `--chat-model MODEL` or an
@@ -38,14 +40,20 @@ and [native dependency reads](https://docs.github.com/en/rest/issues/issue-depen
 Fixture subprocess coverage does not establish live GitHub identity, account
 permissions, provider execution or selected-CLI session-retention behavior.
 
+| Current result | What it means |
+| --- | --- |
+| `listed`, exit 0 | Issue discovery completed without launching Codex. |
+| `agent_finished`, exit 0 | In chat mode, the child exited successfully. The parent reviews the actual changes and check results. |
+| `completed`, exit 0 | In terminal-supervised mode, Codex and the fixed checks were observed to pass. The operator still reviews the changes. |
+| Exit 2 | Review or execution was declined, refused, or failed with a known result. Read the message to determine whether work started. |
+| `unknown`, exit 3, or an interrupted run with no report | Inspect processes, the checkout and possible external effects before retrying. |
+
 ## Historical advisory preview contract
 
 The existing `doctor` and `preview` behavior below remains advisory. The separate
-foreground supervised first release is covered by its
-[release record](releases/2026-11-25-supervised-first-release.md). Its project
-opt-in, explicit approval, risks and manual reconciliation are described in
-[project-owner.md](project-owner.md). It does not close the original runtime
-gates or enable the native wrapper.
+historical stateful release is covered by its
+[release record](releases/2026-11-25-supervised-first-release.md). Use the
+[owner guide](project-owner.md) for current commands and explicit recovery.
 
 The `doctor` and `preview` commands implement the source-only portion of RNR-D01 in the [runner plan](superpowers/plans/2026-11-09-shared-ai-development-workflow.html). They use Python's standard library and local Git. They do not start an agent, run checks, access GitHub, install anything, create enrollment, publish work or change credentials/settings.
 
@@ -617,4 +625,5 @@ policy nor prevention of remote control; those D00 requirements remain separate.
 The original frozen diagnostic is preserved, and the corrected candidate imports
 an exact copy of this helper under a new manifest and fresh run allowance.
 
-Resume119 safe rollover120: second unexpected compaction, Main stopped. Corrected broad suite1525/8skips failed one timing assertion; reviewed deterministic replacement and retained real acknowledgement both pass (2/4.332s), no current broad-suite pass. New inotify tests remain RED with parser absent and no admission extension. Local97ba410 ahead of remote2d05299; UID/test/docs edits uncommitted. Actual qualification remains UNRUN; see newest continuation handoff.
+The [historical continuation handoff](handoffs/2026-11-14-agent-runner-continuation.txt)
+retains the test and checkout state from the runtime experiments.

@@ -1,10 +1,11 @@
-# Test fresh issue selection and stateless work
+# Verify the Agent Runner workflow
 
-Install the reviewed wheel using the [owner guide](project-owner.md). In the
-chat workflow, the owner's issue number or priority choice starts routine
-work and testing. The optional terminal-supervised workflow below uses
-separate approvals. See the [live User Admin trial](releases/2026-12-01-owner-selected-stateless-source.md#live-chat-workflow-and-issue-closure)
-for the verified result.
+Install the reviewed wheel using the [owner guide](project-owner.md). Use the
+[chat-started checklist](#chat-started-work) for the normal workflow or the
+[terminal-supervised checklist](#terminal-supervised-compatibility) for the
+optional workflow with a checks file and separate approvals. Use disposable
+issues and a clean, opted-in checkout for live tests. The [User Admin trial](releases/2026-12-01-owner-selected-stateless-source.md#live-chat-workflow-and-issue-closure)
+records what was verified on the earlier candidate.
 
 ## Chat-started work
 
@@ -57,16 +58,17 @@ for the verified result.
 ## Terminal-supervised compatibility
 
 1. Set `PROJECT` to the absolute path of a trusted opted-in checkout and
-   `CHECKS` to the owner-controlled checks file. Use the reviewed project-local
-   `agent-runner` executable. Verify the candidate version and wheel digest. Confirm the current committed configuration and
-   instructions. Preserve existing changes and historical records.
-2. Run `agent-runner issues --project "$PROJECT"` in a foreground terminal.
+   `CHECKS` to the owner-controlled checks file. Set
+   `RUNNER="$PROJECT/.agent-runner/venv/bin/agent-runner"`. Verify the candidate
+   version, wheel digest and committed configuration. Preserve existing changes
+   and historical records.
+2. Run `"$RUNNER" issues --project "$PROJECT"` in a foreground terminal.
    Review the trust/read opt-in and type APPROVE. Verify the refreshed list
    includes every open issue within complete bounded pagination, with priority
    labels or unknown/ambiguous priority, readiness blockers and a dependency status of `not_checked`. It must not
    select an issue or launch a task. An empty list means no work to select.
 3. For a separately authorized test task, run
-   `agent-runner work --project "$PROJECT" --checks "$CHECKS"`.
+   `"$RUNNER" work --project "$PROJECT" --checks "$CHECKS"`.
    Approve the inspection and verify the list is refreshed again. Select a real
    open issue number yourself. Prefer a small issue with clear acceptance.
    For the priority route, type `priority` instead. Verify the runner displays

@@ -1,7 +1,11 @@
 # Owner-selected stateless source verification
 
 Date: 1 December 2026. Assignment `UA-RNR-OWNER-ISSUES-20261201-01`.
-This records a source change, not a new qualified operational release.
+This is the evidence record for the stateless source change and its successive
+release candidates. The initial terminal-supervised design appears first. The
+[rc7 section](#credential-isolation-re-review-in-010rc7) records the latest
+candidate checks here. See the [owner guide](../project-owner.md) for today's
+workflow and the scope of the parent chat's local commits and issue follow-up.
 
 ## Owner-approved change
 

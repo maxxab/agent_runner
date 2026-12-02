@@ -1,13 +1,12 @@
 # Runner requirements and release evidence
 
 This is the navigation and traceability index for the existing product requirements.
-It does not replace their detailed contracts or create another backlog. Latest
-checkpoint: [1 December maintainer handoff](maintainer-handoff.md).
+The [maintainer handoff](maintainer-handoff.md) summarizes the current source.
 [Detailed first-release and admission history](handoffs/2026-11-24-windows-visible-progress.md);
 [bootstrap and permission checkpoint](handoffs/2026-11-24-bootstrap-progress.md) retains prior correction evidence;
-[preceding release progress](handoffs/2026-11-24-release-progress.md) retains baseline evidence. The current
-package offers the approved foreground supervised release described below;
-the original autonomous runtime's operational acceptance remains incomplete.
+[preceding release progress](handoffs/2026-11-24-release-progress.md) retains baseline evidence.
+The current candidate uses the stateless workflow below. The stateful first
+release and the original autonomous-runtime acceptance gates have separate evidence.
 
 ## Owner-selected workflow revision, 1 December 2026
 
@@ -22,10 +21,12 @@ prior runs. Consequently this new mode cannot claim RNR-SUP-02's durable replay
 guard. Existing protected records must be preserved without automatic reuse.
 
 The chat workflow requires the owner’s explicit issue number or priority
-choice. That choice authorizes routine local work and verification. The
+choice. That choice authorizes routine local work, verification and a local
+commit of accepted changes whose required checks pass, within project rules. The
 ephemeral agent derives checks from the issue, plan and project guidance and
 reports actual results. It stops for consequential uncertainty that requires
-the owner. The optional terminal workflow retains fixed checks and approvals.
+the owner. The parent chat records the outcome on GitHub within its permissions.
+The optional terminal workflow retains fixed checks and approvals.
 
 The [revised design](superpowers/specs/2026-12-01-owner-selected-issues-design.md)
 and [implementation plan](superpowers/plans/2026-12-01-owner-selected-issues.md)

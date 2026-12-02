@@ -8,21 +8,29 @@ records the live `0.1.0rc4` chat trial and the model-selection changes in
 ## Start work from chat
 
 In an opted-in project, tell the chat to read the agent-runner skill and resume
-work. The chat checks the current checkout and starts the installed runner.
+work. If the runner has not been installed, follow [Install and configure the
+selected project](#install-and-configure-the-selected-project) first.
+See the [workflow sequence](architecture.md#sequence-from-issue-selection-to-handoff)
+for the handoffs between the parent chat, runner, Codex child and GitHub.
 
 ```sh
-agent-runner issues --project "$PROJECT" --from-chat
-agent-runner work --project "$PROJECT" --from-chat --issue NUMBER --chat-model "$CHAT_MODEL"
+RUNNER="$PROJECT/.agent-runner/venv/bin/agent-runner"
+"$RUNNER" issues --project "$PROJECT" --from-chat
+"$RUNNER" work --project "$PROJECT" --from-chat --issue "$ISSUE" --chat-model "$CHAT_MODEL"
 ```
 
-The chat lists current issues and waits for your choice. Name an issue number
+The chat uses the absolute Git root as `PROJECT` and supplies the selected
+issue number and effective model. It lists current issues and waits for your
+choice. Name an issue number
 or say “as per priority.” If you give the choice up front, the chat can
 continue directly. Priority selection uses the highest eligible configured label.
 The agent reviews the issue, the plan and the latest five first-parent commits
 starting at local HEAD. It chooses and runs the applicable project checks.
 It may show a short list before testing and reports the checks and their
 results with its final summary. Routine work requires no terminal inputs or
-checks file. The chat asks for your decision if consequential requirements,
+checks file. Work requires a clean checkout. If edits remain from an earlier
+run, review and resolve them before starting another run. The chat asks for
+your decision if consequential requirements,
 scope or earlier effects cannot be resolved from current evidence. If HEAD,
 origin or checkout identity changes during execution, the runner reports an
 unknown outcome for inspection.
@@ -65,14 +73,16 @@ checks that passed, failed or were skipped, and any remaining blocker or next
 step. It includes the commit hash and whether it is local or confirmed pushed,
 or explains any edits left uncommitted. If the outcome is uncertain, the
 comment says so. If the chat cannot post or verify delivery, it reports that
-in chat. Issue closure requires
-separate authorization. The runner itself only reads GitHub.
+in chat. Issue closure requires separate authorization. GitHub writes come
+from the parent chat. The runner's GitHub adapter uses read-only requests.
 
 ## Install and configure the selected project
 
 Owner chats first read the canonical agent-runner skill and POLICY.md under
-`/home/faris/development-standards`. Explicitly select an opted-in trusted project,
-Python >=3.12, Git, the existing authenticated `gh` CLI and a reviewed wheel.
+`/home/faris/development-standards`. Use an opted-in trusted project on Linux
+or WSL2 with Python 3.12 or newer, Git, `uv`, `gh`, and a reviewed wheel. Live
+work also needs a locally available `codex` CLI that supports ephemeral mode
+and the required memory controls. See the authentication options below.
 Inspect an existing `.agent-runner/venv` before reuse; preserve foreign files.
 Use the project-local installation commands below. Installation leaves the runner
 idle.
@@ -83,6 +93,7 @@ its declared instruction documents. Repository and host must match this project;
 required_checks identifies project verification by name. A checks JSON is needed only for terminal-supervised work.
 The current HEAD is reviewed anew each time. The old enrollment's revision,
 issue approvals and accepted_dependencies are not loaded by issues/work.
+
 ### GitHub authentication
 
 An already supplied `GH_TOKEN` or `GITHUB_TOKEN` takes precedence. Otherwise
@@ -176,10 +187,11 @@ CLI version, configuration and sandbox behavior during qualification.
 Use actual absolute paths for these placeholders:
 
 ```sh
-agent-runner issues --project "$PROJECT"
-agent-runner work --project "$PROJECT" --checks "$CHECKS"
+RUNNER="$PROJECT/.agent-runner/venv/bin/agent-runner"
+"$RUNNER" issues --project "$PROJECT"
+"$RUNNER" work --project "$PROJECT" --checks "$CHECKS"
 # Optional explicit source paths for review:
-agent-runner work --project "$PROJECT" --checks "$CHECKS" --related-path docs/prd.md
+"$RUNNER" work --project "$PROJECT" --checks "$CHECKS" --related-path docs/prd.md
 ```
 
 These terminal-supervised forms require a foreground terminal and exact
@@ -252,8 +264,9 @@ Use the original project and private enrollment. Inspect the historical checkout
 processes and possible external effects before recording a decision.
 
 ```sh
-agent-runner supervised-status --project "$PROJECT" --enrollment "$ENROLLMENT"
-agent-runner supervised-reconcile --project "$PROJECT" --enrollment "$ENROLLMENT" --attempt "$ATTEMPT" --note "$NOTE"
+RUNNER="$PROJECT/.agent-runner/venv/bin/agent-runner"
+"$RUNNER" supervised-status --project "$PROJECT" --enrollment "$ENROLLMENT"
+"$RUNNER" supervised-reconcile --project "$PROJECT" --enrollment "$ENROLLMENT" --attempt "$ATTEMPT" --note "$NOTE"
 ```
 
 Status is read-only. Reconciliation requires foreground approval and records

@@ -3,32 +3,34 @@
 Dedicated runner project, extracted from development-standards. Current source
 adds fresh owner-selected GitHub work with **no runner workflow persistence**:
 
-Ask the chat to read the **agent-runner** skill and resume work in an opted-in
-project. The skill starts the installed runner with this command.
+Start with the [owner guide](docs/project-owner.md) to opt in, configure and
+install the runner in your project. Installation leaves it idle. Ask the chat
+to read the **agent-runner** skill and resume work when you are ready.
 
 ```sh
-agent-runner issues --project /absolute/project --from-chat
-agent-runner work --project /absolute/project --from-chat --issue NUMBER --chat-model "$CHAT_MODEL"
+RUNNER="$PROJECT/.agent-runner/venv/bin/agent-runner"
+"$RUNNER" issues --project "$PROJECT" --from-chat
+"$RUNNER" work --project "$PROJECT" --from-chat --issue "$ISSUE" --chat-model "$CHAT_MODEL"
 ```
 
-The runner lists current issues. The owner names an issue or tells the chat to
-use priority order, which the chat passes as `--priority`. One ephemeral Codex invocation reviews the selected
-issue, does the local work and chooses checks from the issue and plan. The chat
-reports the results. The chat supplies its effective model identifier. An explicit
-owner model request takes precedence. Keep owner questions for consequential uncertainty or
-actions outside the authorized scope.
+The chat sets `PROJECT` to the absolute project root and uses the issue number
+you select, or passes `--priority` in place of `--issue` when you choose priority
+order. The chat supplies its effective model identifier unless you request a
+different model. One ephemeral Codex child does the local work and runs relevant
+checks. The parent chat verifies the result, commits accepted work locally when
+required checks pass, and posts the issue follow-up within your permissions.
 
 The unpublished **0.1.0rc7** candidate adds automatic GitHub credential discovery.
 The 0.1.0rc4 chat workflow passed the live User Admin trial.
 See the [owner guide](docs/project-owner.md) and [release evidence](docs/releases/2026-12-01-owner-selected-stateless-source.md).
 Automatic service startup and the original hardened runtime remain unavailable.
 
-For a simple explanation and a small example task with a verification checklist,
-use the [supervised test walkthrough](docs/supervised-test-walkthrough.md).
+Use the [verification walkthrough](docs/supervised-test-walkthrough.md) to
+check either the chat-started or optional terminal-supervised workflow.
 
-The [architecture guide](docs/architecture.md) explains the complete supervised
-lifecycle with component, sequence and state diagrams, including normal-exit
-clearance and explicit recovery.
+The [architecture guide](docs/architecture.md) diagrams the current components
+and the [sequence from issue selection to handoff](docs/architecture.md#sequence-from-issue-selection-to-handoff).
+It also preserves the historical stateful lifecycle and recovery diagrams.
 
 Agents changing the implementation should start with the
 [maintainer handoff](docs/maintainer-handoff.md), including current limitations,

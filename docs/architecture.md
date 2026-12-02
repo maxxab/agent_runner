@@ -1,14 +1,110 @@
-# Architecture and supervised lifecycle
+# Agent Runner architecture
+
+- [Current stateless workflow](#current-stateless-owner-selected-flow)
+- [Historical stateful release](#historical-stateful-release-architecture)
+- [Original runtime and release gates](#original-runtime-and-release-scope)
 
 ## Current stateless owner-selected flow
 
+An opted-in project starts work when its owner asks a parent chat to use the
+Agent Runner skill and chooses an issue number or priority order. The runner
+fetches current evidence and launches one ephemeral Codex child for admitted
+work. The parent chat reviews the result, commits verified work locally, and
+posts the GitHub follow-up. See the [owner guide](project-owner.md) for setup.
+
+### Components and ownership
+
+```mermaid
+flowchart TB
+    Owner[Project owner] -->|Chooses issue or priority| Chat[Parent Codex chat]
+    Chat -->|Lists issues and starts work| CLI[Project-local runner CLI]
+    CLI -->|Dispatches issues or work| Run[Stateless work coordinator]
+    Run -->|Reads through the gh adapter| Hub[GitHub Issues]
+    Run -->|Reads HEAD and checks local state| Git[Project Git checkout]
+    Run -->|Supplies reviewed evidence and model| Child[Ephemeral Codex child]
+    Child -->|Edits files and runs checks| Git
+    Child -->|Streams output and reports checks| Run
+    Run -->|Returns result and checkout observations| Chat
+    Chat -->|Reviews and commits verified work| Git
+    Chat -->|Records chat references and posts outcome| Hub
+```
+
+The runner's GitHub adapter uses authenticated GET requests. GitHub tokens
+used by the runner stay out of Codex capability probes and task execution.
+The child receives issue and comment content as task evidence. Current owner
+authorization and trusted project instructions govern what it can do.
+
+### Sequence from issue selection to handoff
+
+```mermaid
+sequenceDiagram
+    actor Owner as Project owner
+    participant Chat as Parent chat
+    participant Run as Agent Runner CLI
+    participant Hub as GitHub Issues
+    participant Git as Project checkout
+    participant Child as Ephemeral Codex
+
+    Owner->>Chat: Ask to resume with<br/>the Agent Runner skill
+    Chat->>Run: issues --from-chat
+    Run->>Git: Validate config and origin
+    Run->>Hub: GET open issues
+    Hub-->>Run: Issues and labels
+    Run-->>Chat: List with priorities
+    opt Owner has not already given a choice
+        Chat-->>Owner: Show open issues and priorities
+        Owner->>Chat: Choose issue number<br/>or priority order
+    end
+    opt Named issue
+        Chat->>Hub: Read issue history<br/>Record new reference when permitted
+    end
+    Chat->>Run: work --from-chat<br/>with selection and model
+    Run->>Run: Validate inputs<br/>Acquire live exclusion
+    Run->>Hub: Refresh issues<br/>Read selected issue, comments and dependencies
+    Run->>Git: Read committed docs<br/>and latest five first-parent commits
+    Run->>Run: Capture evidence<br/>Recheck twice before launch
+    alt Startup checks pass
+        Run->>Child: Launch once with reviewed evidence and selected model
+        opt Priority work and confirmed child startup
+            Chat->>Hub: Record new reference on selected issue<br/>when permitted
+        end
+        Child->>Git: Edit files and run applicable project checks
+        Child-->>Run: Stream report and return exit status
+        Run->>Git: Observe changes and check HEAD, origin and checkout identity
+        Run-->>Chat: Return result<br/>Release live exclusion
+    else Startup declined or blocked
+        Run-->>Chat: Report reason<br/>Exit before child launch
+    end
+    Chat->>Git: Inspect worktree and verify acceptance and check results
+    alt Accepted edits with passing required checks and commit authorization
+        Chat->>Git: Stage verified edits, commit locally and verify hash
+    else No edits or commit criteria are unmet
+        Note over Chat,Git: Preserve any edits and report their status
+    end
+    opt Selected issue verified and GitHub writes permitted
+        Chat->>Hub: Post outcome, actual checks and commit status or blocker
+    end
+    Chat-->>Owner: Report result and any remaining work
+```
+
+Listing alone ends after the issue list. For priority work, the parent uses
+the actual issue number reported by the runner and can read its history as
+soon as it is known. It waits for confirmed child startup before writing the
+reference because startup rechecks include issue content and comments. If
+work stops first, the outcome comment can carry the missing reference. A
+local commit happens after the runner exits. Pushing and issue closure each
+require owner authorization.
+
+### Execution boundaries and outcomes
+
 The [approved design](superpowers/specs/2026-12-01-owner-selected-issues-design.md)
 and [implementation plan](superpowers/plans/2026-12-01-owner-selected-issues.md)
-define current source. `cli.py` dispatches foreground `issues`/`work` to
-`fresh_work.py`. `config.load_current_context` validates committed configuration
+record how this workflow was introduced. [cli.py](../automation/cli.py) dispatches
+foreground `issues` and `work` to [fresh_work.py](../automation/fresh_work.py).
+`config.load_current_context` validates committed configuration
 and documents at the checkout's current HEAD without reading private enrollment.
-`fresh_github.py` uses bounded authenticated gh GETs and the existing pagination
-parser for open issues, selected issue, comments and native dependencies.
+[fresh_github.py](../automation/fresh_github.py) uses bounded authenticated GETs
+and pagination for open issues, the selected issue, comments and native dependencies.
 
 `work` holds a Linux abstract socket keyed by UID/repository, lists fresh issues,
 gets explicit owner selection, and builds one in-memory Review containing current
@@ -22,8 +118,9 @@ the invoking chat’s effective model. An explicit owner model request takes
 precedence. The runner passes the selected identifier to Codex and does not
 retry with a different model. The child derives verification from the current plan and
 trusted project definitions. The chat summarizes the observed checks and
-surfaces consequential blockers. A child exit of zero reports
-`agent_finished` because the terminal contains the actual task outcome.
+surfaces consequential blockers. A cleanly observed zero child exit reports
+`agent_finished`. The parent checks the actual diff and required check results
+before accepting or committing the work.
 
 For terminal-supervised work, the owner resolves instruction/acceptance context, attests responsibility for
 prior uncertain effects and separately approves the concrete run. Revalidation
@@ -34,9 +131,11 @@ the on-disk index cache untouched. The review compares a fingerprint of staged
 Git entries and displays changed paths and the tracked diff. A post-run change
 to HEAD, origin or checkout identity returns an unknown outcome.
 
-Execution reuses only the existing anonymous-input/process helpers for one
-`codex exec --ephemeral` with memory features disabled and ordered fixed argv
-checks. Output and final observations go to the terminal. There is no state
+Execution reuses the existing anonymous-input and process helpers for one
+`codex exec --ephemeral` with memory features disabled. In chat-driven work,
+the child runs the checks. In optional terminal-supervised work, the runner
+invokes approved fixed checks in order after a successful child exit. Output
+and final observations go to the terminal. There is no state
 registration, attempt, durable lock, exit observer, log or result file in this
 path. The live socket excludes only participating new-mode processes in the same
 host/network namespace; there is deliberately no cross-restart crash/replay gate.
@@ -123,7 +222,7 @@ remote transport, but that does not make hostile project code safe.
 | [supervised_state.py](../automation/supervised_state.py) | Validates registration and filesystem identity, takes a nonblocking exclusive lock, preserves attempts and validates clearance. Separate from the original native runtime Store. |
 | [supervised_observer.py](../automation/supervised_observer.py) | Forks, attaches to the exact foreground PID, retains the lock and attempts clearance only after actual normal exit and matching delivery/result evidence. It never launches project work and does not contain descendants. |
 
-## A to Z: owner journey
+### A to Z: owner journey
 
 Use this route only after explicit authorization for the named project. The
 release has live evidence from a synthetic fixture and one approved User Admin
@@ -162,7 +261,7 @@ changes. Abrupt runner loss remains UNKNOWN and requires explicit reconciliation
 The original autonomous runner, RNR-D00/G1–G6, its native exit-125 fence and five
 open operational gates remain separate; see [scope below](#original-runtime-and-release-scope).
 
-## Installation, enrollment and one-time opt-in
+### Installation, enrollment and one-time opt-in
 
 The owner installs a specific reviewed wheel into `.agent-runner/venv`, using
 isolated imports rather than an editable checkout or `PYTHONPATH`. Preserve an
@@ -208,7 +307,7 @@ Declining either approval returns without initialization. Invalid context or a
 changed checkout fails. Partial initialization is not automatically reset. Use
 the [owner guide](project-owner.md) for exact commands, schemas and permissions.
 
-## Run capture, approval and protected admission
+### Run capture, approval and protected admission
 
 `capture` reads nonempty regular task/checks files, each at most 131072 bytes,
 without following a final symlink. The task must decode as UTF-8; checks must be
@@ -270,7 +369,7 @@ It watches the foreground process, not the Codex/check process tree. Its ptrace
 `EXITKILL` option can kill the foreground process if the observer dies. It also
 observes and reinjects delivered signals; it is an invasive Linux dependency.
 
-## Task, ordered checks, report and actual exit
+### Task, ordered checks, report and actual exit
 
 The runner invokes the selected executable as
 `codex exec --sandbox workspace-write -C PROJECT -`, with captured task bytes on
@@ -346,7 +445,7 @@ held lock and return an error; retry read-only status after the observer finishe
 Persistent lock or missing output requires investigation. A normal failed task
 can clear, but a known result without confirmed report/exit remains unresolved.
 
-## UNKNOWN, interrupted preparation and explicit reconciliation
+### UNKNOWN, interrupted preparation and explicit reconciliation
 
 ```mermaid
 sequenceDiagram
@@ -401,7 +500,7 @@ manual recovery rather than deleting files or running initialization again.
 Failures during result, certificate or reconciliation recording must remain
 uncertain until inspected; never infer clearance from an attempted write.
 
-## State and status semantics
+### State and status semantics
 
 The diagram is a logical gate model, not a stored enum or a process-status API.
 A project lock can temporarily prevent any status query. `unknown` is a run
@@ -444,7 +543,7 @@ stateDiagram-v2
 | Run `unknown` | Start, termination, state or observation uncertain. Exit 3, no automatic result clearance. Abrupt loss may provide no report at all. |
 | Declined / command error | Generally exit 2; notification failure after report flush returns 3. Partial preparation or already-published guard can still require recovery. |
 
-## Private storage lifecycle
+### Private storage lifecycle
 
 The account home is resolved from the local account database, not redirected by
 `HOME` or `XDG_STATE_HOME`. The root is
@@ -502,9 +601,9 @@ remain in the [handoff](handoffs/2026-11-24-windows-visible-progress.md).
 Production validation has never run. No diagram here authorizes service
 activation, another provider call or a new project's opt-in.
 
-## Documentation verification
+## Historical documentation verification
 
-This guide was traced against `cli.py`, `config.py`, `supervised_inputs.py`,
+The historical section was traced against `cli.py`, `config.py`, `supervised_inputs.py`,
 `supervised_run.py`, `supervised_state.py` and `supervised_observer.py` at the
 implementation preserved in commit `a7c5077`, with checkpoint `a84b833` as the
 documentation baseline. The trace covers setup, both approval boundaries,

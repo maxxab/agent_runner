@@ -1,6 +1,6 @@
 # Agent runner: handoff for future maintainers
 
-Updated: 1 December 2026. This is the starting point for an agent asked to change
+Updated: 3 December 2026. This is the starting point for an agent asked to change
 or improve agent_runner. It summarizes the current implementation and links to
 the detailed contracts and evidence. Recheck the working tree and current user
 instructions before acting; this document does not grant operational permission.
@@ -33,7 +33,7 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
 | Branch | Existing `main`; no branches, worktrees or force pushes under current project rules |
 | Baseline before the stateless changes | Local HEAD and remote `main` both observed at `65d5f7813a415168e580d4e53f3f220aa3e16c8c` on 1 December |
 | Package | `agent-runner`, unpublished stateless candidate `0.1.0rc7` |
-| Delivered release | Supervised v0.1: one approved task, foreground operator, ordered checks, result report and manual review |
+| Historical release | Stateful supervised v0.1: one approved task, foreground operator, ordered checks, result report and manual review |
 | Autonomous release | Deferred to v0.2; original G1–G6 work and five operational gates remain open |
 | Current workflow | Fresh, stateless owner-selected work. See the source verification record above. |
 
@@ -45,9 +45,11 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
 2. [Owner guide](project-owner.md): installation, configuration, opt-in, execution
    and recovery. [Test walkthrough](supervised-test-walkthrough.md): simple examples
    and how an operator decides whether a task succeeded.
-3. [Architecture](architecture.md): components, full lifecycle and existing diagrams.
-4. [Release record](releases/2026-11-25-supervised-first-release.md): exact artifacts,
-   passed verification, real-run evidence and limits.
+3. [Architecture](architecture.md): current components and execution sequence,
+   followed by historical stateful lifecycle and recovery diagrams.
+4. [Candidate evidence](releases/2026-12-01-owner-selected-stateless-source.md) and
+   [historical release evidence](releases/2026-11-25-supervised-first-release.md):
+   artifact identities, verification results, live trials and their limits.
 5. [Requirements index](requirements.md): supervised RNR-SUP-01–06 and retained
    original RNR-AC/RNR-D00 requirements.
 6. [Detailed development history](handoffs/2026-11-24-windows-visible-progress.md):
@@ -65,7 +67,9 @@ The skill uses `issues --from-chat` to list issues. The owner names an issue
 or instructs the chat to follow priority order. The chat supplies that choice
 to `work --from-chat`. The runner reviews the latest five first-parent
 commits at local HEAD. The child derives and reports checks. This path needs
-no routine terminal approval and records no workflow state. Operators can
+no routine terminal approval and records no workflow state. The parent chat
+reviews accepted work, makes any verified local commit, and posts the issue
+follow-up as described in the [owner guide](project-owner.md). Operators can
 still choose the terminal-supervised path with a fixed checks file.
 See the [current walkthrough](supervised-test-walkthrough.md).
 

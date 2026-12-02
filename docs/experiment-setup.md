@@ -5,14 +5,14 @@ Extracted from development-standards `docs/pc-setup.md` at
 section preserved below for provenance. Its “current experiment” pins describe
 that historical experiment; they are not the current package prerequisites.
 
-For current advisory installation, update, uninstall and recovery use
+For current installation, update, uninstall and recovery use
 [project-owner.md](project-owner.md). The package requires Python>=3.12.
 Generic PC tooling remains in the shared
 [PC setup guide](https://github.com/maxxab/development-standards/blob/main/docs/pc-setup.md).
 There is one canonical shared agent-runner skill; no skill is copied here.
 
 This is historical guidance, not a request to sign in, inspect credentials or
-run a probe. The current first-release [handoff](handoffs/2026-11-19-first-release.md)
+run a probe. The November first-release [handoff](handoffs/2026-11-19-first-release.md)
 records an unresolved authenticated, bounded real-model route. The old tokenless
 loopback fixture and NetworkMode=none do not satisfy that gate. Reuse no consumed
 allowance and change no account/profile/network settings from this document.

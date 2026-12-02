@@ -2386,7 +2386,7 @@ Other choices in the plan are recommendations, not separate user approvals. In p
 - Recommended a small optional Python runner using the official Codex Python SDK and Symphony design patterns, while keeping the existing shared skills and GitHub backlog.
 - A read-only builder review identified the need to clarify worker security, single-host ownership/migration, append-only PR updates, approval versus evidence freshness, AI design ownership, post-merge acceptance, and persistent limits. The proposal includes those refinements. This was design review, not implementation verification.
 - Saved the complete proposal and this checkpoint. No runner code, SDK installation, project enrollment, live agent execution demo, GitHub publication, policy changes, or skill changes were performed.
-- Earlier module-quality/contracts discussion remains background context: see the [previous checkpoint](2026-11-09-development-docs-discussion.md). Its completed work must not be repeated. Its unfinished proposals are now referenced in the new plan but still have not been implemented.
+- Earlier module-quality/contracts discussion remains background context: see the [previous checkpoint in development-standards](https://github.com/maxxab/development-standards/blob/main/docs/handoffs/2026-11-09-development-docs-discussion.md). Its completed work must not be repeated. Its unfinished proposals are now referenced in the new plan but still have not been implemented.
 
 ### Research observations to reuse
 
