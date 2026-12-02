@@ -66,3 +66,7 @@
 ### Testing
 
 - **receiver:** allow store scheduling in malformed response check ([e1df77313fbc](https://github.com/maxxab/agent_runner/commit/e1df77313fbc59688e1ce9ec4b5a6416f138c7eb))
+
+### Build System
+
+- **release:** prepare verified PyPI publishing ([d6d514be6046](https://github.com/maxxab/agent_runner/commit/d6d514be60464a2dc942305a9f5c9b5b3bd2f966))
