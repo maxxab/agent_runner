@@ -9,9 +9,10 @@ environment file, with an explicit `--github-env-file` taking precedence.
 File-supplied credentials are scoped to the GitHub CLI child. Codex
 capability checks and task execution exclude inherited GitHub tokens.
 The ephemeral child selects and reports checks from current project evidence.
-The invoking chat verifies the report and posts one follow-up on the selected
-issue after the attempt finishes or stops. This is an owner-authorized chat
-action. The runner's GitHub adapter continues to use read-only requests.
+The invoking chat records its verified thread ID on the selected issue and
+posts one outcome comment after the attempt finishes or stops. The
+[owner guide](project-owner.md#github-chat-references-and-follow-up) describes
+where references go. The runner's GitHub adapter uses read-only requests.
 
 Current source implements the [owner-approved stateless design](superpowers/specs/2026-12-01-owner-selected-issues-design.md).
 `issues --project PATH` lists current open issues, label priorities and readiness

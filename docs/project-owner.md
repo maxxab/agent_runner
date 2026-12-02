@@ -37,11 +37,19 @@ in the runner output. An unsupported model fails without a fallback.
 `agent_finished` means the ephemeral process exited successfully. Read its
 test results and any blocker before treating the work as complete.
 
-### GitHub follow-up
+### GitHub chat references and follow-up
 
-Selecting work through the skill includes one routine follow-up comment on
-the selected issue when the attempt finishes or stops. The parent chat posts
-it after reviewing the evidence. It records the outcome, main changes,
+The parent chat records its verified `Codex chat ID` on the selected issue.
+The first reference goes under **References** in the issue body when editable.
+A different parent chat adds a short start comment with its own ID when it
+takes over. The same chat can resume without duplicating its reference.
+For priority work, the chat uses the runner's actual selection and waits for
+child startup or the end of the attempt before writing. Later chats can use the IDs
+to read relevant prior turns where access permits.
+
+The parent also posts one outcome comment when the attempt finishes or stops.
+If work has already stopped before the chat can record its new reference,
+the outcome comment carries it. The comment records the outcome, main changes,
 checks that passed, failed or were skipped, and any remaining blocker or next
 step. If the outcome is uncertain, the comment says so. If the chat cannot
 post or verify delivery, it reports that in chat. Issue closure requires

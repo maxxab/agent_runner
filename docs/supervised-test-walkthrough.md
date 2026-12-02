@@ -26,11 +26,24 @@ for the verified result.
    no runner workflow records or resumable local session are created.
 5. Verify that a changed HEAD, origin or checkout identity is reported as an
    unknown outcome. Inspect the checkout before a new invocation.
-6. Verify that the parent chat posts one evidence-based follow-up to the
-   selected GitHub issue on completion or a stop. For a stopped run, the comment
-   should explain the blocker or uncertainty and include only observed results.
-   Check that listing alone produces no comment and that the issue stays open
-   unless the owner separately authorized closure.
+6. On a disposable issue with no chat reference, verify the first parent adds
+   one `Codex chat ID` line under **References**, preserving the existing body.
+   Resume in the same chat and verify that the ID is not added again. Rename
+   the chat and confirm the ID still prevents a duplicate.
+7. Resume from another parent chat and verify it adds a start comment with
+   its own ID while preserving the earlier reference. Repeat with a third
+   chat and verify it can locate both earlier chats when it has access. For
+   priority selection, verify the reference goes on the issue actually selected
+   by the runner and the write waits for child startup or the end of the attempt.
+8. Verify the parent posts one evidence-based outcome comment on completion
+   or stop, including a new reference if it could not be recorded earlier and
+   can now be verified. For a stopped run, include the blocker or uncertainty
+   and only observed results. Simulate an uncertain write and confirm that the
+   chat checks for delivery before retrying. Verify that listing alone and
+   read-only requests produce no writes, and that the issue stays open unless
+   the owner separately authorized closure. With no verified chat ID, expect a
+   notice in chat and an outcome comment without a chat reference when writing
+   that comment is permitted.
 
 ## Terminal-supervised compatibility
 
