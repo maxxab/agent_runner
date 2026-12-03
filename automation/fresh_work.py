@@ -42,16 +42,11 @@ class Review:
 
 
 def _git(project, *args):
-    # Same host-Git safety settings as the established config reader, plus an
-    # output bound for diffs/history that can be much larger than config blobs.
-    env = dict(PATH=os.defpath, LC_ALL='C', GIT_CONFIG_GLOBAL='/dev/null',
-               GIT_CONFIG_NOSYSTEM='1', GIT_NO_REPLACE_OBJECTS='1',
-               GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='', GIT_PROTOCOL_FROM_USER='0',
-               # Status may otherwise write a refreshed stat cache to the index.
-               GIT_OPTIONAL_LOCKS='0')
-    raw, code = command_output(['git','-C',str(project),'-c','core.fsmonitor=false',
-                               '-c','diff.autoRefreshIndex=false',
-                               '-c','core.hooksPath=/dev/null',*args], env=env)
+    env = config._git_environment()
+    # Status may otherwise write a refreshed stat cache to the index.
+    env['GIT_OPTIONAL_LOCKS'] = '0'
+    command = config._git_command(project, '-c', 'diff.autoRefreshIndex=false', *args)
+    raw, code = command_output(command, env=env)
     if code:
         raise ValueError('current Git evidence is unavailable')
     # NUL-delimited Git output can contain arbitrary POSIX filename bytes.

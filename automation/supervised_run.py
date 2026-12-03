@@ -163,13 +163,10 @@ def _observe(captured, state, attempt):
     ignored = config._git(project, "status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=all")
     diff_fd, diff_path = state.open_log(attempt, "diff")
     try:
-        env = {"PATH": os.defpath, "LC_ALL": "C", "GIT_CONFIG_GLOBAL": "/dev/null",
-               "GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1",
-               "GIT_ALLOW_PROTOCOL": "", "GIT_PROTOCOL_FROM_USER": "0"}
-        command = ["git", "-C", str(project), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-                   "diff", "--no-ext-diff", "--no-textconv", "--binary", captured.base_revision, "--"]
-        completed = subprocess.run(command, env=env, stdout=diff_fd, stderr=subprocess.DEVNULL,
-                                   timeout=10, check=False)
+        command = config._git_command(project, "diff", "--no-ext-diff", "--no-textconv",
+                                      "--binary", captured.base_revision, "--")
+        completed = subprocess.run(command, env=config._git_environment(), stdout=diff_fd,
+                                   stderr=subprocess.DEVNULL, timeout=10, check=False)
         if completed.returncode != 0:
             raise ValueError("could not observe tracked diff")
         os.fsync(diff_fd)

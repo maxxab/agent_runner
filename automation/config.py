@@ -79,16 +79,23 @@ def _private_enrollment(path, project):
     return load_json(raw)
 
 
+def _git_environment():
+    return {"PATH": os.defpath, "LC_ALL": "C", "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_REPLACE_OBJECTS": "1",
+            # Old Git may ignore NO_LAZY_FETCH. An empty transport allowlist
+            # also prevents partial-clone object reads invoking remote helpers.
+            "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "",
+            "GIT_PROTOCOL_FROM_USER": "0"}
+
+
+def _git_command(project, *arguments):
+    return ["git", "-C", str(project), "-c", "core.fsmonitor=false",
+            "-c", "core.hooksPath=/dev/null", *arguments]
+
+
 def _git(project, *arguments):
-    env = {"PATH": os.defpath, "LC_ALL": "C", "GIT_CONFIG_GLOBAL": "/dev/null",
-           "GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_REPLACE_OBJECTS": "1",
-           # Old Git may ignore NO_LAZY_FETCH. An empty transport allowlist
-           # also prevents partial-clone object reads invoking remote helpers.
-           "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "",
-           "GIT_PROTOCOL_FROM_USER": "0"}
-    result = subprocess.run(["git", "-C", str(project), "-c", "core.fsmonitor=false",
-                             "-c", "core.hooksPath=/dev/null", *arguments],
-                            env=env, capture_output=True, timeout=10, check=False)
+    result = subprocess.run(_git_command(project, *arguments),
+                            env=_git_environment(), capture_output=True, timeout=10, check=False)
     if result.returncode:
         raise ValueError("approved Git base or document is unavailable")
     return result.stdout
