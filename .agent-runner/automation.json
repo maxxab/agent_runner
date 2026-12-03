@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "repository": "maxxab/agent_runner",
+  "target_branch": "main",
+  "runner_host": "DESKTOP-3CK36LV",
+  "approvers": [
+    "fares201040"
+  ],
+  "documents": [
+    "AGENTS.md"
+  ],
+  "required_checks": [
+    "unit",
+    "package"
+  ],
+  "selection": {
+    "labels": [],
+    "priorities": [],
+    "max_candidates": 1
+  }
+}
