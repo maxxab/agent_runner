@@ -203,6 +203,19 @@ class FreshCliTests(unittest.TestCase):
         self.assertEqual(code,3,err)
         self.assertIn('"status": "unknown"',err)
 
+    def test_short_final_report_write_preserves_launch_uncertainty(self):
+        class ShortReport(Terminal):
+            def write(self, value):
+                return super().write(value[:-1])
+
+        for started, code, status in ((False, 2, 'error'), (True, 3, 'unknown')):
+            with self.subTest(started=started):
+                with patch('automation.fresh_work.work', return_value=({'started': started}, 0)):
+                    result, _, error = self.call(output=ShortReport())
+                self.assertEqual(result, code)
+                self.assertEqual(json.loads(error)['status'], status)
+                self.assertIn('incomplete terminal report', error)
+
     def test_retired_commands_cannot_create_state_or_execute(self):
         for command in ('supervised-init','supervised-run'):
             args=[command,'--project',str(self.source.repo),'--enrollment',str(self.source.fixture.enrollment_path)]

@@ -14,6 +14,7 @@ from .contracts import load_json
 from .selection import preview
 from .live_contracts import LiveCode, LiveOutcome, Receipt, public_error
 from .live_preview import production_preview, deliver
+from . import terminal
 
 
 def _supervised_run(captured):
@@ -28,23 +29,8 @@ def _notify_supervised(report):
         report_delivered(report.get("attempt_id"), report["status"])
 
 
-def _terminal():
-    return bool(sys.stdin.isatty() and sys.stdout.isatty())
-
-
-def _approve(summary):
-    if not _terminal():
-        return False
-    print(summary)
-    try:
-        return input("Type APPROVE to continue: ") == "APPROVE"
-    except EOFError:
-        return False
-
-
 def _supervised(args):
-    if not _terminal():
-        raise ValueError("a foreground terminal is required")
+    terminal.require_terminal()
     from . import supervised_inputs, supervised_state
 
     project = args.project.resolve(strict=True)
@@ -53,7 +39,7 @@ def _supervised(args):
                               "risk": "Git checkout inspection may run repository-configured filters "
                                       "with your account's access. Approve only a trusted checkout."},
                              ensure_ascii=True, indent=2, sort_keys=True)
-        if not _approve(summary):
+        if not terminal.approve(summary):
             return {"mode": "checkout-inspection", "status": "declined"}, 2
     context = load_context(project, args.enrollment, host_id=socket.gethostname())
     if args.command == "supervised-status":
@@ -71,7 +57,7 @@ def _supervised(args):
                               "risk": "This opts in one trusted project. Project commands and Codex may "
                                       "access credentials, network and host files."},
                              ensure_ascii=True, indent=2, sort_keys=True)
-        if not _approve(summary):
+        if not terminal.approve(summary):
             return {"mode": "supervised-init", "status": "declined"}, 2
         current = load_context(project, args.enrollment, host_id=socket.gethostname())
         if current != context or supervised_inputs.checkout(current, project) != snapshot:
@@ -87,7 +73,7 @@ def _supervised(args):
                                           "processes and possible external effects. This records your "
                                           "decision; it does not perform cleanup or prove absence."},
                                  ensure_ascii=True, indent=2, sort_keys=True)
-            if not _approve(summary):
+            if not terminal.approve(summary):
                 return {"mode": "supervised-reconcile", "status": "declined"}, 2
             if load_context(project, args.enrollment, host_id=socket.gethostname()) != context:
                 raise ValueError("enrollment changed during approval")
@@ -145,10 +131,7 @@ def _supervised_cli(args):
     delivery_started = False
     try:
         report, code = _supervised(args)
-        rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
-        if sys.stdout.write(rendered) != len(rendered):
-            raise OSError("incomplete terminal report")
-        sys.stdout.flush()
+        terminal.deliver_json(report)
         delivery_started = True
         _notify_supervised(report)
         return code
@@ -159,7 +142,7 @@ def _supervised_cli(args):
         return 3 if delivery_started else 2
 
 
-def main(argv=None):
+def _parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="agent-runner",
         description="Fresh GitHub issue review, owner-approved stateless work and advisory diagnostics.")
@@ -214,6 +197,10 @@ def main(argv=None):
             parser.error("--from-chat requires --chat-model or --model")
         if has_model and not args.from_chat:
             parser.error("--chat-model and --model require --from-chat")
+    return args
+
+
+def _dispatch(args):
     if args.command in ("supervised-init", "supervised-run"):
         print(json.dumps({"status": "retired", "error":
               "Stateful init/run commands are retired. Use issues/work for fresh stateless work; "
@@ -224,10 +211,7 @@ def main(argv=None):
         try:
             from .fresh_work import work
             report, code = work(args)
-            rendered = json.dumps(report, ensure_ascii=True, indent=2, sort_keys=True) + "\n"
-            if sys.stdout.write(rendered) != len(rendered):
-                raise OSError("incomplete terminal report")
-            sys.stdout.flush()
+            terminal.deliver_json(report)
             return code
         except (ValueError, OSError, subprocess.TimeoutExpired, RecursionError, KeyboardInterrupt) as error:
             uncertain = report is not None and report.get("started", False)
@@ -260,6 +244,10 @@ def main(argv=None):
                           "error": str(error)[:512] or type(error).__name__}, sort_keys=True),
               file=sys.stderr)
         return 2
+
+
+def main(argv=None):
+    return _dispatch(_parse_args(argv))
 
 
 if __name__ == "__main__":

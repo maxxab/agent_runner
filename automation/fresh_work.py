@@ -14,7 +14,7 @@ import socket
 import subprocess
 from urllib.parse import unquote, urlsplit
 
-from . import config, supervised_inputs as inputs
+from . import config, supervised_inputs as inputs, terminal
 from .fresh_github import (GitHub, command_output, dependency_blockers, issue_context,
                            list_issues, priority_candidate)
 
@@ -311,20 +311,15 @@ def execute(captured,get,*,output_fd,decisions='Owner confirmed current acceptan
                 settings=dict(model=captured.settings[0],effort=captured.settings[1]),cost='unavailable')
 
 
-def _display(value):
-    print(json.dumps(value,ensure_ascii=True,sort_keys=True,indent=2),flush=True)
-
-
 def work(args):
-    from .cli import _approve, _terminal
     from_chat = getattr(args, 'from_chat', False)
     model = None
     if from_chat and args.command == 'work':
         model = inputs.validate_model(args.model if args.model is not None else args.chat_model)
-    if not from_chat and not _terminal():
-        raise ValueError('a foreground terminal is required')
+    if not from_chat:
+        terminal.require_terminal()
     project=args.project.resolve(strict=True)
-    if not from_chat and not _approve(json.dumps(dict(mode='fresh-review-opt-in',checkout=str(project),
+    if not from_chat and not terminal.approve(json.dumps(dict(mode='fresh-review-opt-in',checkout=str(project),
             risk='Git inspection can execute trusted repository filters. GitHub reads use your existing gh account. '
                  'No saved workflow state is consulted. Older binaries do not share the live lock.'),ensure_ascii=True)):
         return dict(mode='stateless',status='declined'),2
@@ -336,8 +331,9 @@ def work(args):
     with live_lock(context.config.repository):
         client = github_client()
         rows=list_issues(context.config.repository,client.get,context.config.priorities,context.config.labels)
-        _display(dict(mode='fresh-issues',repository=context.config.repository,base_revision=context.base_revision,
-                      issues=rows,selected=None,execution_enabled=False))
+        terminal.display_json(dict(mode='fresh-issues', repository=context.config.repository,
+                                   base_revision=context.base_revision, issues=rows, selected=None,
+                                   execution_enabled=False))
         if args.command=='issues':
             return dict(mode='fresh-issues',status='listed',selected=None,execution_enabled=False),0
         if from_chat:
@@ -354,8 +350,8 @@ def work(args):
                 return dict(mode='stateless', status='declined',
                             reason='no eligible issue with a configured priority'), 2
             issue_number = selected['number']
-            _display(dict(selection='priority', issue=issue_number, priority=selected['priority'],
-                          title=selected['title'], execution_enabled=False))
+            terminal.display_json(dict(selection='priority', issue=issue_number, priority=selected['priority'],
+                                       title=selected['title'], execution_enabled=False))
         elif re.fullmatch('[1-9][0-9]{0,9}', answer) and int(answer) in {row['number'] for row in rows}:
             issue_number = int(answer)
         else:
@@ -366,9 +362,9 @@ def work(args):
             listed = next(row for row in rows if row['number'] == issue_number)
             if captured.context != context or set(listed['labels']) != set(captured.remote_context['issue']['labels']):
                 raise ValueError('project or issue labels changed during selection; review current inputs')
-            _display(dict(mode='chat-work', issue=issue_number, base_revision=context.base_revision,
-                          model=model,
-                          verification='Codex derives and reports checks'))
+            terminal.display_json(dict(mode='chat-work', issue=issue_number,
+                                       base_revision=context.base_revision, model=model,
+                                       verification='Codex derives and reports checks'))
             report = execute(captured, github_client().get, output_fd=1,
                              decisions='The owner requested routine work in chat. Proceed within the approved local scope.')
             return report, {'agent_finished': 0, 'unknown': 3}.get(report['status'], 2)
@@ -388,13 +384,13 @@ def work(args):
             risk='Confirm you inspected any prior interrupted effects and excluded older/concurrent runners. '
                  'There is no saved attempt/replay guard. Confirm a scoped override of project rules requiring '
                  'workflow memory/checkpoints for this invocation. Higher-priority conflicts must stop the task.')
-        if not _approve(json.dumps(attestation,ensure_ascii=True,sort_keys=True,indent=2)):
+        if not terminal.approve(json.dumps(attestation,ensure_ascii=True,sort_keys=True,indent=2)):
             return dict(mode='stateless',status='declined'),2
         summary=dict(mode='execute-selected-issue',issue=captured.issue_number,
             review=render(captured),owner_decisions=attestation,
             risk='One ephemeral Codex invocation then fixed checks. Trusted programs may access credentials/network/files. '
                  'No containment, spending cap, provider retention or crash/replay guarantee. Output is terminal-only.')
-        if not _approve(json.dumps(summary,ensure_ascii=True,sort_keys=True,indent=2)):
+        if not terminal.approve(json.dumps(summary,ensure_ascii=True,sort_keys=True,indent=2)):
             return dict(mode='stateless',status='declined'),2
         report=execute(captured,github_client().get,output_fd=1,decisions=json.dumps(attestation,ensure_ascii=True))
         return report,0 if report['status']=='completed' else 3 if report['status']=='unknown' else 2

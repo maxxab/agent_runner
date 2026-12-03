@@ -10,6 +10,7 @@ from .live_contracts import (LiveCode, LiveFailure, LiveOutcome, ProcessSpec, Re
     WorkerInputs, decode_context, encode_context, encode_result, private_error,
     protect_worker, public_error, sanitize_environment, validate_result)
 from .live_io import pump, read_frame, write_frame
+from .terminal import deliver_line
 
 
 def _unknown(code, *, cleanup='confirmed'):
@@ -139,12 +140,8 @@ def supervise_fake(context, permit, *, kernel, environment):
 
 def deliver(outcome, *, stdout, stderr):
     try:
-        text = outcome.payload.decode('utf-8')+'\n'
         sink = stdout if outcome.success else stderr
-        written = sink.write(text)
-        if written != len(text):
-            raise OSError()
-        sink.flush()
+        deliver_line(outcome.payload.decode('utf-8'), stream=sink)
         return 0 if outcome.success else 2
     except BaseException:
         try:

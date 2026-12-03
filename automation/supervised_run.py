@@ -1,14 +1,14 @@
 """Foreground single-task runner for explicitly opted-in trusted projects."""
 from dataclasses import dataclass
+from functools import partial
 import json
 import os
 import signal
 import subprocess
-import sys
 import time
 from typing import Callable
 
-from . import config
+from . import config, terminal
 from .supervised_inputs import CapturedRun, recheck
 from .supervised_state import open_project
 
@@ -185,16 +185,8 @@ def run(captured: CapturedRun) -> RunResult:
 
 def _run_cli(captured: CapturedRun) -> RunResult:
     """Run after foreground terminal approval, under the CLI exit observer."""
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        raise ValueError("a foreground terminal is required")
-
-    def approve(summary):
-        print(summary)
-        try:
-            return input("Type APPROVE to continue: ") == "APPROVE"
-        except EOFError:
-            return False
-
+    terminal.require_terminal()
+    approve = partial(terminal.approve, check_terminal=False)
     return _run(captured, approve, observe_exit=True)
 
 
