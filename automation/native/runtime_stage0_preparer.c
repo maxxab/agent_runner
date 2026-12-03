@@ -247,6 +247,22 @@ writer:
     if(phase!=PREPARER_FAILED_DRAINED && phase!=PREPARER_ABANDONED)
         (void)rnr_stage0_check_operational_preparation(NULL);
 }
+static int check_preparer_owner(struct rnr_stage0_preparer_error *e)
+{
+    if(!e){
+        fence_inputs();
+        errno=EINVAL;
+        return -1;
+    }
+    *e=(struct rnr_stage0_preparer_error){.unadopted_fd=-1};
+    pid_t pid=getpid();
+    if(pid<=0||syscall(SYS_gettid)!=(long)pid||geteuid()||getegid()||atomic_load(&input_owner_pid)!=pid){
+        reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);
+        fence_inputs();
+        return -1;
+    }
+    return 0;
+}
 static int active_preparation(void)
 {
     int phase=atomic_load_explicit(&preparer_state,memory_order_acquire);
@@ -2398,11 +2414,7 @@ static int configure_runtime_loop(unsigned int i,struct rnr_stage0_preparer_erro
 }
 int rnr_stage0_prepare_runtime_loops(struct rnr_stage0_preparer_error *e)
 {
-    if(!e){fence_inputs();errno=EINVAL;return -1;}
-    *e=(struct rnr_stage0_preparer_error){.unadopted_fd=-1};pid_t pid=getpid();
-    if(pid<=0||syscall(SYS_gettid)!=(long)pid||geteuid()||getegid()||atomic_load(&input_owner_pid)!=pid){
-        reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);fence_inputs();return -1;
-    }
+    if(check_preparer_owner(e)!=0)return -1;
     int expected=PREPARER_JOURNAL_HELD;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_RUNTIME_ACQUIRING,
        memory_order_acq_rel,memory_order_acquire)){
@@ -2772,10 +2784,7 @@ static int mount_once(unsigned int role,unsigned int operation,unsigned long fla
 }
 int rnr_stage0_prepare_runtime_mount(struct rnr_stage0_preparer_error *e)
 {
-    if(!e){fence_inputs();errno=EINVAL;return -1;}
-    *e=(struct rnr_stage0_preparer_error){.unadopted_fd=-1};pid_t pid=getpid();
-    if(pid<=0||syscall(SYS_gettid)!=(long)pid||geteuid()||getegid()||atomic_load(&input_owner_pid)!=pid){
-        reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);fence_inputs();return -1;}
+    if(check_preparer_owner(e)!=0)return -1;
     int expected=PREPARER_DM_HELD;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_MOUNT_ACQUIRING,
         memory_order_acq_rel,memory_order_acquire)){reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;}
@@ -3317,10 +3326,7 @@ static int media_outputs(struct rnr_stage0_preparer_error *e)
 }
 int rnr_stage0_prepare_launch_media(struct rnr_stage0_preparer_error *e)
 {
-    if(!e){fence_inputs();errno=EINVAL;return -1;}
-    *e=(struct rnr_stage0_preparer_error){.unadopted_fd=-1};pid_t pid=getpid();
-    if(pid<=0||syscall(SYS_gettid)!=(long)pid||geteuid()||getegid()||atomic_load(&input_owner_pid)!=pid){
-        reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);fence_inputs();return -1;}
+    if(check_preparer_owner(e)!=0)return -1;
     int expected=PREPARER_ROOT_HELD;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_MEDIA_ACQUIRING,
         memory_order_acq_rel,memory_order_acquire)){reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;}
@@ -3443,10 +3449,7 @@ static int launch_configure_loop(unsigned int i,struct rnr_stage0_preparer_error
 }
 int rnr_stage0_prepare_launch_loops(struct rnr_stage0_preparer_error *e)
 {
-    if(!e){fence_inputs();errno=EINVAL;return -1;}
-    *e=(struct rnr_stage0_preparer_error){.unadopted_fd=-1};pid_t pid=getpid();
-    if(pid<=0||syscall(SYS_gettid)!=(long)pid||geteuid()||getegid()||atomic_load(&input_owner_pid)!=pid){
-        reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);fence_inputs();return -1;}
+    if(check_preparer_owner(e)!=0)return -1;
     int expected=PREPARER_MEDIA_HELD;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_LAUNCH_LOOPS_ACQUIRING,
         memory_order_acq_rel,memory_order_acquire)){reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;}
@@ -3969,10 +3972,7 @@ failed:
 }
 int rnr_stage0_prepare_fixed_binds(struct rnr_stage0_preparer_error *e)
 {
-    if(!e){fence_inputs();errno=EINVAL;return -1;}
-    *e=(struct rnr_stage0_preparer_error){.unadopted_fd=-1};pid_t pid=getpid();
-    if(pid<=0||syscall(SYS_gettid)!=(long)pid||geteuid()||getegid()||atomic_load(&input_owner_pid)!=pid){
-        reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);fence_inputs();return -1;}
+    if(check_preparer_owner(e)!=0)return -1;
     int expected=PREPARER_LAUNCH_ROOT_HELD;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_BINDS_ACQUIRING,
         memory_order_acq_rel,memory_order_acquire)){mount_reject(e,0);fence_inputs();return -1;}
