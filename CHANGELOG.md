@@ -34,6 +34,13 @@
 ### Refactoring
 
 - **runner:** extract standalone package and owner workflow ([ca7692b5dbfe](https://github.com/maxxab/agent_runner/commit/ca7692b5dbfe01d1252cc67aaa6e74d483c4ee3a))
+- **cli:** share terminal prompts and report delivery ([51b4213ad1a5](https://github.com/maxxab/agent_runner/commit/51b4213ad1a5a1ea5856cfa1cc0dc8d642908d3f))
+- **runner:** separate stateless work modes ([c5b490034a6c](https://github.com/maxxab/agent_runner/commit/c5b490034a6c72dbc1e7231266710b930ae34cf8))
+- **recovery:** centralize private attempt history opens ([d33b0aaf5dd1](https://github.com/maxxab/agent_runner/commit/d33b0aaf5dd10e0f39017187d0726ba9cb12ead7))
+- **journals:** reuse SQLite schema operations ([cf90eef7b644](https://github.com/maxxab/agent_runner/commit/cf90eef7b644575cf799318d70e7f864abb64172))
+- **store:** extract workspace release and binding operations ([5c972b447f1a](https://github.com/maxxab/agent_runner/commit/5c972b447f1a3f75b784b3d1e03c600528e22b9e))
+- **native:** share preparer owner checks ([c3525625ccab](https://github.com/maxxab/agent_runner/commit/c3525625ccab2eced57125407021d3df7acacb85))
+- **tools:** separate package and preflight verification ([d5b8dab4d57c](https://github.com/maxxab/agent_runner/commit/d5b8dab4d57c43a7a4901f49b0e5577fe8a77640))
 
 ### Documentation
 
@@ -71,3 +78,7 @@
 ### Build System
 
 - **release:** prepare verified PyPI publishing ([d6d514be6046](https://github.com/maxxab/agent_runner/commit/d6d514be60464a2dc942305a9f5c9b5b3bd2f966))
+
+### Maintenance
+
+- **runner:** prepare phased refactoring workflow ([392e854f8f95](https://github.com/maxxab/agent_runner/commit/392e854f8f95953fd2092f72e8e5ab4eab672088))
