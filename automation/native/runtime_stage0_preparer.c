@@ -263,6 +263,14 @@ static int check_preparer_owner(struct rnr_stage0_preparer_error *e)
     }
     return 0;
 }
+static int begin_preparation_phase(int expected,int active,struct rnr_stage0_preparer_error *e)
+{
+    if(atomic_compare_exchange_strong_explicit(&preparer_state,&expected,active,
+        memory_order_acq_rel,memory_order_acquire))return 0;
+    reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);
+    fence_inputs();
+    return -1;
+}
 static int active_preparation(void)
 {
     int phase=atomic_load_explicit(&preparer_state,memory_order_acquire);
@@ -363,6 +371,32 @@ static void drain_inputs(struct rnr_stage0_preparer_error *e)
             reject_input(e,RNR_STAGE0_PREPARER_CLEANUP,e->project_cleanup.system_errno);
     }
 #endif
+}
+
+static int preparation_failed(struct rnr_stage0_preparer_error *e,int phase)
+{
+    fence_inputs();
+    drain_inputs(e);
+    input_owner.original_error=*e;
+    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&phase,PREPARER_FAILED_DRAINED,
+        memory_order_release,memory_order_relaxed);
+    return -1;
+}
+static int preparation_claim_failed(struct rnr_stage0_preparer_error *e,int phase)
+{
+    e->claim_disposition=input_owner.claim_disposition;
+    e->mkdir_errno=input_owner.mkdir_errno;
+    return preparation_failed(e,phase);
+}
+
+static void encode_hex(char *output,const unsigned char *bytes,size_t length)
+{
+    static const char digits[]="0123456789abcdef";
+    for(size_t i=0;i<length;++i){
+        output[2*i]=digits[bytes[i]>>4];
+        output[2*i+1]=digits[bytes[i]&15];
+    }
+    output[2*length]=0;
 }
 
 static int open_input(int parent,const char *name,int directory,int *slot,
@@ -671,10 +705,7 @@ done:
 }
 static int authenticate_executables(struct rnr_stage0_preparer_error *e)
 {
-    static const char hex[]="0123456789abcdef";
-    for(int i=0;i<32;++i){unsigned int b=input_owner.policy.native_digest[i];
-        input_owner.native_hash[2*i]=hex[b>>4];input_owner.native_hash[2*i+1]=hex[b&15];}
-    input_owner.native_hash[64]=0;
+    encode_hex(input_owner.native_hash,input_owner.policy.native_digest,32);
     for(int i=0;i<8;++i)input_owner.executable_fds[i]=-1;
     input_owner.executables_initialized=1;
     for(int role=0;role<8;++role){
@@ -1389,6 +1420,16 @@ static int manager_receive(unsigned char *buffer,size_t length,unsigned int *fra
     }
     return 0;
 }
+static int manager_send_query(unsigned char *request,size_t length,struct rnr_stage0_preparer_error *e)
+{
+    struct iovec iov={.iov_base=request,.iov_len=length};
+    struct msghdr message={.msg_iov=&iov,.msg_iovlen=1};
+    if(manager_peer(e)!=0||live_input(e)!=0)return -1;
+    ssize_t sent=sendmsg(input_owner.manager_fd,&message,MSG_NOSIGNAL);
+    if(sent<0)return failed_input(e,RNR_STAGE0_PREPARER_PID1,errno);
+    if((size_t)sent!=length)return failed_input(e,RNR_STAGE0_PREPARER_PID1,0);
+    return live_input(e);
+}
 /* The only initial query is GetUnitByPID(original keeper). The fixed request
  * and the two permitted reply-header orders are not a general D-Bus API. */
 static int manager_lookup_keeper(struct rnr_stage0_preparer_error *e)
@@ -1409,13 +1450,7 @@ static int manager_lookup_keeper(struct rnr_stage0_preparer_error *e)
     request[104]=3;request[105]=1;request[106]='s';manager_put_u32(request+108,sizeof(member)-1);memcpy(request+112,member,sizeof(member)-1);
     request[128]=8;request[129]=1;request[130]='g';request[132]=1;request[133]='u';
     manager_put_u32(request+136,(uint32_t)input_owner.original_keeper);
-    struct iovec iov={.iov_base=request,.iov_len=sizeof(request)};
-    struct msghdr message={.msg_iov=&iov,.msg_iovlen=1};
-    if(manager_peer(e)!=0||live_input(e)!=0)return -1;
-    ssize_t sent=sendmsg(input_owner.manager_fd,&message,MSG_NOSIGNAL);
-    if(sent<0)return failed_input(e,RNR_STAGE0_PREPARER_PID1,errno);
-    if((size_t)sent!=sizeof(request))return failed_input(e,RNR_STAGE0_PREPARER_PID1,0);
-    if(live_input(e)!=0)return -1;
+    if(manager_send_query(request,sizeof(request),e)!=0)return -1;
     unsigned int fragments=0;
     if(manager_receive(reply,16,&fragments,e)!=0)return -1;
     uint32_t body=manager_u32(reply+4),reply_serial=manager_u32(reply+8),fields=manager_u32(reply+12);
@@ -1449,13 +1484,7 @@ static int manager_unit_path(struct rnr_stage0_preparer_error *e)
     request[112]=8;request[113]=1;request[114]='g';request[116]=2;request[117]='s';request[118]='s';
     manager_put_u32(request+120,sizeof(manager)-1);memcpy(request+124,manager,sizeof(manager)-1);
     manager_put_u32(request+160,8);memcpy(request+164,"UnitPath",8);
-    struct iovec iov={.iov_base=request,.iov_len=sizeof(request)};
-    struct msghdr message={.msg_iov=&iov,.msg_iovlen=1};
-    if(manager_peer(e)!=0||live_input(e)!=0)return -1;
-    ssize_t sent=sendmsg(input_owner.manager_fd,&message,MSG_NOSIGNAL);
-    if(sent<0)return failed_input(e,RNR_STAGE0_PREPARER_PID1,errno);
-    if((size_t)sent!=sizeof(request))return failed_input(e,RNR_STAGE0_PREPARER_PID1,0);
-    if(live_input(e)!=0)return -1;
+    if(manager_send_query(request,sizeof(request),e)!=0)return -1;
     unsigned int fragments=0;
     if(manager_receive(reply,16,&fragments,e)!=0)return -1;
     uint32_t body=manager_u32(reply+4),fields=manager_u32(reply+12);
@@ -1568,12 +1597,7 @@ static int manager_check_unit_identities(struct rnr_stage0_preparer_error *e)
         manager_put_u32(request+p,(uint32_t)property_length);p+=4;memcpy(request+p,property,property_length+1);p+=property_length+1;
         request[0]='l';request[1]=1;request[2]=2;request[3]=1;
         manager_put_u32(request+4,(uint32_t)(p-body_start));manager_put_u32(request+8,serial);manager_put_u32(request+12,(uint32_t)fields);
-        struct iovec iov={.iov_base=request,.iov_len=p};struct msghdr message={.msg_iov=&iov,.msg_iovlen=1};
-        if(manager_peer(e)!=0||live_input(e)!=0)return -1;
-        ssize_t sent=sendmsg(input_owner.manager_fd,&message,MSG_NOSIGNAL);
-        if(sent<0)return failed_input(e,RNR_STAGE0_PREPARER_PID1,errno);
-        if((size_t)sent!=p)return failed_input(e,RNR_STAGE0_PREPARER_PID1,0);
-        if(live_input(e)!=0)return -1;
+        if(manager_send_query(request,p,e)!=0)return -1;
         unsigned int fragments=0;
         if(manager_receive(reply,16,&fragments,e)!=0)return -1;
         uint32_t body=manager_u32(reply+4),header=manager_u32(reply+12);
@@ -1716,11 +1740,7 @@ int rnr_stage0_prepare_inputs(struct rnr_stage0_preparer_error *e)
      * A later fence/abandon cannot be undone by this historical return value. */
     return 0;
 failed:
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;
-    expected=PREPARER_FENCED_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-            memory_order_release,memory_order_relaxed);
-    return -1;
+    return preparation_failed(e,PREPARER_FENCED_ACQUIRING);
 }
 #ifdef RNR_STAGE0_PRIVATE_QUALIFICATION
 /* Only the fixed launch wrapper enters this partial DATA boundary. There is
@@ -1829,11 +1849,7 @@ int rnr_stage0_prepare_held_inputs(struct rnr_stage0_preparer_error *e)
      * The fixed wrapper must immediately abandon both inputs and gate, exit125. */
     return 0;
 failed:
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;
-    expected=PREPARER_FENCED_ADMISSION_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);
-    return -1;
+    return preparation_failed(e,PREPARER_FENCED_ADMISSION_ACQUIRING);
 }
 #endif
 int rnr_stage0_abandon_preparation_inputs(struct rnr_stage0_preparer_error *e)
@@ -2031,11 +2047,7 @@ int rnr_stage0_prepare_host_view(struct rnr_stage0_preparer_error *e)
        atomic_load_explicit(&input_owner_pid,memory_order_acquire)!=pid){
         reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);fence_inputs();return -1;
     }
-    int expected=PREPARER_INPUTS_HELD;
-    if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_VIEW_ACQUIRING,
-            memory_order_acq_rel,memory_order_acquire)){
-        reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;
-    }
+    if(begin_preparation_phase(PREPARER_INPUTS_HELD,PREPARER_VIEW_ACQUIRING,e)!=0)return -1;
     char own[16];int length=snprintf(own,sizeof(own),"%d",pid);
     if(length<=0 || (size_t)length>=sizeof(own)){
         reject_input(e,RNR_STAGE0_PREPARER_VIEW,0);goto failed;
@@ -2064,18 +2076,14 @@ int rnr_stage0_prepare_host_view(struct rnr_stage0_preparer_error *e)
         }
     }
     if(recheck_view(e)!=0 || live_input(e)!=0)goto failed;
-    expected=PREPARER_VIEW_ACQUIRING;
+    int expected=PREPARER_VIEW_ACQUIRING;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_VIEW_HELD,
             memory_order_release,memory_order_relaxed)){
         reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);goto failed;
     }
     return 0;
 failed:
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;
-    expected=PREPARER_FENCED_VIEW_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-            memory_order_release,memory_order_relaxed);
-    return -1;
+    return preparation_failed(e,PREPARER_FENCED_VIEW_ACQUIRING);
 }
 
 static int journal_object(int fd,unsigned int role,off_t size,struct stat *s,
@@ -2148,21 +2156,12 @@ int rnr_stage0_claim_preparation(struct rnr_stage0_preparer_error *e)
        atomic_load_explicit(&input_owner_pid,memory_order_acquire)!=pid){
         reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);fence_inputs();return -1;
     }
-    int expected=PREPARER_VIEW_HELD;
-    if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_JOURNAL_ACQUIRING,
-            memory_order_acq_rel,memory_order_acquire)){
-        reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;
-    }
+    if(begin_preparation_phase(PREPARER_VIEW_HELD,PREPARER_JOURNAL_ACQUIRING,e)!=0)return -1;
     if(live_input(e)!=0)goto failed;
     for(int role=0;role<5;++role)if(recheck_input(role,e)!=0)goto failed;
     if(recheck_view(e)!=0 || keep_journal(0,e)!=0 || recheck_journal_dir(0,e)!=0)goto failed;
     memcpy(input_owner.work_name,"rnr-native-",11);
-    static const char hex[]="0123456789abcdef";
-    for(unsigned int j=0;j<16;++j){
-        input_owner.work_name[11+2*j]=hex[input_owner.task.task_id[j]>>4];
-        input_owner.work_name[12+2*j]=hex[input_owner.task.task_id[j]&15];
-    }
-    input_owner.work_name[43]=0;
+    encode_hex(input_owner.work_name+11,input_owner.task.task_id,16);
     if(live_input(e)!=0)goto failed;
     (void)umask(077);
     if(live_input(e)!=0)goto failed;
@@ -2195,19 +2194,14 @@ int rnr_stage0_claim_preparation(struct rnr_stage0_preparer_error *e)
     for(int role=0;role<5;++role)if(recheck_input(role,e)!=0)goto failed;
     if(recheck_view(e)!=0 || live_input(e)!=0)goto failed;
     e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    expected=PREPARER_JOURNAL_ACQUIRING;
+    int expected=PREPARER_JOURNAL_ACQUIRING;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_JOURNAL_HELD,
             memory_order_release,memory_order_relaxed)){
         reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);goto failed;
     }
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;
-    expected=PREPARER_FENCED_JOURNAL_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-            memory_order_release,memory_order_relaxed);
-    return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_JOURNAL_ACQUIRING);
 }
 
 /* Append is private to the exclusively held active preparation frame. No
@@ -2415,21 +2409,15 @@ static int configure_runtime_loop(unsigned int i,struct rnr_stage0_preparer_erro
 int rnr_stage0_prepare_runtime_loops(struct rnr_stage0_preparer_error *e)
 {
     if(check_preparer_owner(e)!=0)return -1;
-    int expected=PREPARER_JOURNAL_HELD;
-    if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_RUNTIME_ACQUIRING,
-       memory_order_acq_rel,memory_order_acquire)){
-        reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;
-    }
+    if(begin_preparation_phase(PREPARER_JOURNAL_HELD,PREPARER_RUNTIME_ACQUIRING,e)!=0)return -1;
     if(live_input(e)!=0)goto failed;
     for(int role=0;role<5;++role)if(recheck_input(role,e)!=0)goto failed;
     if(recheck_view(e)!=0||recheck_journal_dir(0,e)!=0||recheck_journal_dir(1,e)!=0||check_operation_journal(256,e)!=0)goto failed;
-    static const char hex[]="0123456789abcdef";memcpy(input_owner.runtime_name,"runtime-",8);
-    for(int j=0;j<32;++j){input_owner.runtime_name[8+2*j]=hex[input_owner.installation.runtime.root[j]>>4];
-        input_owner.runtime_name[9+2*j]=hex[input_owner.installation.runtime.root[j]&15];}
-    input_owner.runtime_name[72]=0;
-    for(int i=0;i<2;++i){memcpy(input_owner.loop_tags[i],"rnr-",4);
-        for(int j=0;j<16;++j){input_owner.loop_tags[i][4+2*j]=hex[input_owner.task.task_id[j]>>4];
-            input_owner.loop_tags[i][5+2*j]=hex[input_owner.task.task_id[j]&15];}
+    memcpy(input_owner.runtime_name,"runtime-",8);
+    encode_hex(input_owner.runtime_name+8,input_owner.installation.runtime.root,32);
+    for(int i=0;i<2;++i){
+        memcpy(input_owner.loop_tags[i],"rnr-",4);
+        encode_hex(input_owner.loop_tags[i]+4,input_owner.task.task_id,16);
         memcpy(input_owner.loop_tags[i]+36,i?"-rh":"-rd",4);
     }
     for(unsigned int role=0;role<8;++role)if(keep_runtime(role,e)!=0)goto failed;
@@ -2440,15 +2428,12 @@ int rnr_stage0_prepare_runtime_loops(struct rnr_stage0_preparer_error *e)
        recheck_journal_dir(0,e)!=0||recheck_journal_dir(1,e)!=0||
        check_operation_journal((off_t)(input_owner.journal_sequence+1)*256,e)!=0||live_input(e)!=0)goto failed;
     e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    expected=PREPARER_RUNTIME_ACQUIRING;
+    int expected=PREPARER_RUNTIME_ACQUIRING;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_RUNTIME_HELD,
        memory_order_release,memory_order_relaxed)){reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);goto failed;}
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;expected=PREPARER_FENCED_RUNTIME_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_RUNTIME_ACQUIRING);
 }
 
 _Static_assert(sizeof(struct dm_ioctl)==312 && offsetof(struct dm_ioctl,data)==305 &&
@@ -2578,12 +2563,10 @@ int rnr_stage0_prepare_runtime_mapping(struct rnr_stage0_preparer_error *e)
     if(recheck_view(e)!=0||recheck_journal_dir(0,e)!=0||recheck_journal_dir(1,e)!=0||
        check_operation_journal(2304,e)!=0||verify_loop(0,e)!=0||verify_loop(1,e)!=0)goto failed;
     /* Fixed task-derived name/UUID and installed root/salt, no caller input. */
-    char taskhex[33],root[65],salt[65];static const char hex[]="0123456789abcdef";
-    for(int j=0;j<16;++j){taskhex[2*j]=hex[input_owner.task.task_id[j]>>4];taskhex[2*j+1]=hex[input_owner.task.task_id[j]&15];}
-    taskhex[32]=0;
-    for(int j=0;j<32;++j){root[2*j]=hex[input_owner.installation.runtime.root[j]>>4];root[2*j+1]=hex[input_owner.installation.runtime.root[j]&15];
-        salt[2*j]=hex[input_owner.installation.runtime.salt[j]>>4];salt[2*j+1]=hex[input_owner.installation.runtime.salt[j]&15];}
-    root[64]=salt[64]=0;
+    char taskhex[33],root[65],salt[65];
+    encode_hex(taskhex,input_owner.task.task_id,16);
+    encode_hex(root,input_owner.installation.runtime.root,32);
+    encode_hex(salt,input_owner.installation.runtime.salt,32);
     (void)snprintf(input_owner.runtime_mapping.dm_name,128,"rnr-r-%s",taskhex);
     (void)snprintf(input_owner.runtime_mapping.dm_uuid,129,"rnr-native-%s-runtime",taskhex);
     int n=snprintf(input_owner.runtime_mapping.dm_params,512,"1 7:%d 7:%d 4096 4096 %llu 0 sha256 %s %s",
@@ -2629,10 +2612,7 @@ int rnr_stage0_prepare_runtime_mapping(struct rnr_stage0_preparer_error *e)
        memory_order_release,memory_order_relaxed)){dm_reject(e,0);goto failed;}
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;expected=PREPARER_FENCED_DM_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_DM_ACQUIRING);
 }
 
 static int mount_reject(struct rnr_stage0_preparer_error *e,int failure)
@@ -2785,9 +2765,7 @@ static int mount_once(unsigned int role,unsigned int operation,unsigned long fla
 int rnr_stage0_prepare_runtime_mount(struct rnr_stage0_preparer_error *e)
 {
     if(check_preparer_owner(e)!=0)return -1;
-    int expected=PREPARER_DM_HELD;
-    if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_MOUNT_ACQUIRING,
-        memory_order_acq_rel,memory_order_acquire)){reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;}
+    if(begin_preparation_phase(PREPARER_DM_HELD,PREPARER_MOUNT_ACQUIRING,e)!=0)return -1;
     if(mount_vfs(input_owner.journal_fds[0],&input_owner.original_run_flags,e)!=0||mount_originals(e)!=0)goto failed;
     int n=snprintf(input_owner.root_path,sizeof(input_owner.root_path),"/run/%s/root",input_owner.work_name);
     if(n<=0||(size_t)n>=sizeof(input_owner.root_path)){mount_reject(e,0);goto failed;}
@@ -2813,15 +2791,12 @@ int rnr_stage0_prepare_runtime_mount(struct rnr_stage0_preparer_error *e)
        mount_once(14,7,MS_BIND,e)!=0||mount_once(14,8,MS_BIND|MS_REMOUNT|MS_NOSUID|MS_NODEV|MS_NOEXEC,e)!=0||
        mount_originals(e)!=0||live_input(e)!=0)goto failed;
     e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    expected=PREPARER_MOUNT_ACQUIRING;
+    int expected=PREPARER_MOUNT_ACQUIRING;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_ROOT_HELD,
         memory_order_release,memory_order_relaxed)){mount_reject(e,0);goto failed;}
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;expected=PREPARER_FENCED_MOUNT_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_MOUNT_ACQUIRING);
 }
 
 /* Fixed launch-source/helper phase. No caller-selected name, executable,
@@ -3327,9 +3302,7 @@ static int media_outputs(struct rnr_stage0_preparer_error *e)
 int rnr_stage0_prepare_launch_media(struct rnr_stage0_preparer_error *e)
 {
     if(check_preparer_owner(e)!=0)return -1;
-    int expected=PREPARER_ROOT_HELD;
-    if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_MEDIA_ACQUIRING,
-        memory_order_acq_rel,memory_order_acquire)){reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;}
+    if(begin_preparation_phase(PREPARER_ROOT_HELD,PREPARER_MEDIA_ACQUIRING,e)!=0)return -1;
     for(int j=0;j<12;++j)input_owner.media_fds[j]=-1;
     input_owner.media_initialized=1;
     static const char *const suffix[]={"launch-source","launch.squashfs","launch.verity","launch.root"};
@@ -3341,15 +3314,12 @@ int rnr_stage0_prepare_launch_media(struct rnr_stage0_preparer_error *e)
     if(media_build_source(e)!=0||media_keep(5,e)!=0||media_helper(0,e)!=0||media_pad(e)!=0||
        media_salt(e)!=0||media_helper(1,e)!=0||media_outputs(e)!=0||live_input(e)!=0)goto failed;
     e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    expected=PREPARER_MEDIA_ACQUIRING;
+    int expected=PREPARER_MEDIA_ACQUIRING;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_MEDIA_HELD,
         memory_order_release,memory_order_relaxed)){media_reject(e,0);goto failed;}
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;expected=PREPARER_FENCED_MEDIA_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_MEDIA_ACQUIRING);
 }
 
 static int launch_loop_object(int fd,unsigned int i,struct stat *s,uint64_t *m,
@@ -3450,9 +3420,7 @@ static int launch_configure_loop(unsigned int i,struct rnr_stage0_preparer_error
 int rnr_stage0_prepare_launch_loops(struct rnr_stage0_preparer_error *e)
 {
     if(check_preparer_owner(e)!=0)return -1;
-    int expected=PREPARER_MEDIA_HELD;
-    if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_LAUNCH_LOOPS_ACQUIRING,
-        memory_order_acq_rel,memory_order_acquire)){reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);fence_inputs();return -1;}
+    if(begin_preparation_phase(PREPARER_MEDIA_HELD,PREPARER_LAUNCH_LOOPS_ACQUIRING,e)!=0)return -1;
     for(int i=0;i<5;++i)input_owner.launch_fds[i]=-1;
     for(int i=0;i<2;++i)input_owner.launch_candidates[i]=-1;
     input_owner.launch_initialized=1;
@@ -3460,24 +3428,20 @@ int rnr_stage0_prepare_launch_loops(struct rnr_stage0_preparer_error *e)
     if(!input_owner.child_reaped||!WIFEXITED(input_owner.child_status)||WEXITSTATUS(input_owner.child_status)){
         reject_input(e,RNR_STAGE0_PREPARER_IDENTITY,0);goto failed;}
     if(media_graph(e)!=0)goto failed;
-    static const char hex[]="0123456789abcdef";
-    for(int i=0;i<2;++i){memcpy(input_owner.launch_tags[i],"rnr-",4);
-        for(int j=0;j<16;++j){input_owner.launch_tags[i][4+2*j]=hex[input_owner.task.task_id[j]>>4];
-            input_owner.launch_tags[i][5+2*j]=hex[input_owner.task.task_id[j]&15];}
+    for(int i=0;i<2;++i){
+        memcpy(input_owner.launch_tags[i],"rnr-",4);
+        encode_hex(input_owner.launch_tags[i]+4,input_owner.task.task_id,16);
         memcpy(input_owner.launch_tags[i]+36,i?"-lh":"-ld",4);
     }
     for(unsigned int i=0;i<2;++i)if(launch_configure_loop(i,e)!=0)goto failed;
     if(launch_loop_originals(2,e)!=0||check_operation_journal(12032,e)!=0||live_input(e)!=0)goto failed;
     e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    expected=PREPARER_LAUNCH_LOOPS_ACQUIRING;
+    int expected=PREPARER_LAUNCH_LOOPS_ACQUIRING;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_LAUNCH_LOOPS_HELD,
         memory_order_release,memory_order_relaxed)){reject_input(e,RNR_STAGE0_PREPARER_ATTEMPT,0);goto failed;}
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;expected=PREPARER_FENCED_LAUNCH_LOOPS_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_LAUNCH_LOOPS_ACQUIRING);
 }
 
 /* Launch mapping is a second closed owner, never a parsed journal handle. */
@@ -3519,12 +3483,10 @@ int rnr_stage0_prepare_launch_mapping(struct rnr_stage0_preparer_error *e)
     if(launch_loop_originals(2,e)!=0||check_operation_journal(12032,e)!=0)goto failed;
     struct mapping_owner *m=&input_owner.launch_mapping;
     const struct rnr_stage0_image_record *image=&input_owner.media_output.launch;
-    char taskhex[33],root[65],salt[65];static const char hex[]="0123456789abcdef";
-    for(int j=0;j<16;++j){taskhex[2*j]=hex[input_owner.task.task_id[j]>>4];taskhex[2*j+1]=hex[input_owner.task.task_id[j]&15];}
-    taskhex[32]=0;
-    for(int j=0;j<32;++j){root[2*j]=hex[image->root[j]>>4];root[2*j+1]=hex[image->root[j]&15];
-        salt[2*j]=hex[image->salt[j]>>4];salt[2*j+1]=hex[image->salt[j]&15];}
-    root[64]=salt[64]=0;
+    char taskhex[33],root[65],salt[65];
+    encode_hex(taskhex,input_owner.task.task_id,16);
+    encode_hex(root,image->root,32);
+    encode_hex(salt,image->salt,32);
     (void)snprintf(m->dm_name,128,"rnr-l-%s",taskhex);
     (void)snprintf(m->dm_uuid,129,"rnr-native-%s-launch",taskhex);
     int n=snprintf(m->dm_params,512,"1 7:%d 7:%d 4096 4096 %llu 0 sha256 %s %s",
@@ -3569,10 +3531,7 @@ int rnr_stage0_prepare_launch_mapping(struct rnr_stage0_preparer_error *e)
        memory_order_release,memory_order_relaxed)){dm_reject(e,0);goto failed;}
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;expected=PREPARER_FENCED_LAUNCH_DM_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_LAUNCH_DM_ACQUIRING);
 }
 
 static int launch_mapping_originals(struct rnr_stage0_preparer_error *e)
@@ -3733,10 +3692,7 @@ int rnr_stage0_prepare_launch_mount(struct rnr_stage0_preparer_error *e)
        memory_order_release,memory_order_relaxed)){mount_reject(e,0);goto failed;}
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;expected=PREPARER_FENCED_LAUNCH_MOUNT_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_LAUNCH_MOUNT_ACQUIRING);
 }
 
 /* Closed fourteen-row host view. Existing slots are borrowed directly; only
@@ -4004,10 +3960,7 @@ int rnr_stage0_prepare_fixed_binds(struct rnr_stage0_preparer_error *e)
         memory_order_release,memory_order_relaxed)){mount_reject(e,0);goto failed;}
     return 0;
 failed:
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;expected=PREPARER_FENCED_BINDS_ACQUIRING;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
+    return preparation_claim_failed(e,PREPARER_FENCED_BINDS_ACQUIRING);
 }
 
 /* Final process-root/FD transition, still a disabled operational destination. */
@@ -4107,21 +4060,11 @@ static int final_profile(int role,struct rnr_stage0_preparer_error *e)
 }
 static int final_owned_call(struct rnr_stage0_preparer_error *e,int source,int active)
 {
-    if(!e){fence_inputs();errno=EINVAL;return -1;}
-    *e=(struct rnr_stage0_preparer_error){.unadopted_fd=-1};pid_t pid=getpid();
-    if(pid<=0||syscall(SYS_gettid)!=(long)pid||geteuid()||getegid()||atomic_load(&input_owner_pid)!=pid){
-        reject_input(e,RNR_STAGE0_PREPARER_OWNER,0);fence_inputs();return -1;}
+    if(check_preparer_owner(e)!=0)return -1;
     int expected=source;
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,active,
         memory_order_acq_rel,memory_order_acquire)){final_reject(e,0);fence_inputs();return -1;}
     return 0;
-}
-static int final_failed(struct rnr_stage0_preparer_error *e,int phase)
-{
-    e->claim_disposition=input_owner.claim_disposition;e->mkdir_errno=input_owner.mkdir_errno;
-    fence_inputs();drain_inputs(e);input_owner.original_error=*e;
-    (void)atomic_compare_exchange_strong_explicit(&preparer_state,&phase,PREPARER_FAILED_DRAINED,
-        memory_order_release,memory_order_relaxed);return -1;
 }
 int rnr_stage0_prepare_final_roles(struct rnr_stage0_preparer_error *e)
 {
@@ -4166,13 +4109,13 @@ int rnr_stage0_prepare_final_roles(struct rnr_stage0_preparer_error *e)
     if(!atomic_compare_exchange_strong_explicit(&preparer_state,&expected,PREPARER_FINAL_ROLES_HELD,
         memory_order_release,memory_order_relaxed)){final_reject(e,0);goto failed;}
     return 0;
-failed:return final_failed(e,PREPARER_FENCED_FINAL_ACQUIRING);
+failed:return preparation_claim_failed(e,PREPARER_FENCED_FINAL_ACQUIRING);
 }
 int rnr_stage0_finish_prepared_operational(struct rnr_stage0_preparer_error *e)
 {
     if(final_owned_call(e,PREPARER_FINAL_ROLES_HELD,PREPARER_FINAL_FINISHING)!=0)return -1;
-    if(live_input(e)!=0)return final_failed(e,PREPARER_FENCED_FINAL_FINISHING);
+    if(live_input(e)!=0)return preparation_claim_failed(e,PREPARER_FENCED_FINAL_FINISHING);
     (void)rnr_stage0_finish_operational(&e->launch);
     reject_input(e,RNR_STAGE0_PREPARER_FINAL,e->launch.system_errno);
-    return final_failed(e,PREPARER_FENCED_FINAL_FINISHING);
+    return preparation_claim_failed(e,PREPARER_FENCED_FINAL_FINISHING);
 }
