@@ -1673,6 +1673,85 @@ class Store:
         if row is None: raise ValueError('unknown workspace')
         return row, record_from_dict(WorkspaceRecord, json.loads(row['payload'])), record_from_dict(TaskPacket, json.loads(row['packet']))
 
+    def _claim_workspace(self, db, packet, source_digest, scratch):
+        validate_record(packet); turn_hash(source_digest); normalized_path(scratch)
+        self._positive(db); self._generation_live(db, packet.key)
+        if packet.key.role == 'reviewer': raise ValueError('reviewer requires separate frozen read authorization')
+        if packet.key.run != self.run_id: raise ValueError('packet source/run mismatch')
+        record = WorkspaceRecord(packet.workspace, packet.key, source_digest, packet.resources, packet.policy_digest, scratch, 'claimed')
+        existing = db.execute('SELECT * FROM workspaces WHERE id=?', (packet.workspace,)).fetchone()
+        if existing:
+            if existing['payload'] != canonical(asdict(record)) or existing['packet'] != canonical(asdict(packet)):
+                raise ValueError('workspace ownership conflict')
+            return record
+        for row in db.execute('SELECT payload FROM workspaces'):
+            other = record_from_dict(WorkspaceRecord, json.loads(row['payload']))
+            if other.state == 'released': continue
+            for a in record.resources:
+                for b in other.resources:
+                    if a.resource == b.resource and ('rw' in (a.mode, b.mode)):
+                        raise ValueError('exclusive resource claim conflict')
+            if scratch == other.scratch: raise ValueError('workspace scratch reused')
+        db.execute('INSERT INTO workspaces VALUES(?,?,?,NULL,NULL,NULL)', (record.id, canonical(asdict(record)), canonical(asdict(packet))))
+        self._transition(db, record.id, 'workspace_claimed', packet.packet_digest)
+        return record
+
+    def _seal_workspace(self, db, identity, version):
+        self._positive(db)
+        row, record, packet = self._workspace(db, identity)
+        if type(version) is not int or version != record.key.owner_version: raise ValueError('seal owner mismatch')
+        if row['seal_transition'] is not None: return row['seal_transition']
+        if record.state != 'claimed': raise ValueError('workspace not live')
+        inventory = []
+        for table, kind in (('runtime_allocations', RuntimeTicket), ('workload_allocations', WorkloadTicket)):
+            for allocation in db.execute('SELECT payload FROM ' + table):
+                ticket = record_from_dict(kind, json.loads(allocation['payload']))
+                if ticket.key == record.key:
+                    inventory.append(ticket.id)
+        seq = self._transition(db, identity, 'workspace_sealed', canonical(asdict(record.key)))
+        data = asdict(record); data['state'] = 'sealed'
+        db.execute('UPDATE workspaces SET payload=?,seal_transition=?,sealed_inventory=? WHERE id=?',
+                   (canonical(data), seq, canonical(sorted(inventory)), identity))
+        return seq
+
+    def _freeze_workspace(self, db, snapshot):
+        if type(snapshot) is not FrozenSnapshot: raise ValueError('typed snapshot required')
+        validate_record(snapshot); self._positive(db)
+        row, record, packet = self._workspace(db, snapshot.workspace)
+        if row['snapshot']:
+            if row['snapshot'] != canonical(asdict(snapshot)): raise ValueError('snapshot conflict')
+            return snapshot
+        if record.state != 'sealed' or snapshot.key != record.key or snapshot.seal_transition != row['seal_transition']:
+            raise ValueError('exact persisted same-owner seal required')
+        configs = {json.loads(r['spec'])['expected_config_digest'] for r in db.execute('SELECT spec FROM runtime_allocations')
+                   if json.loads(r['spec'])['packet']['key'] == asdict(record.key)}
+        if (snapshot.base_digest != record.source_digest or snapshot.plan_digest != packet.plan_digest or
+                configs != {snapshot.config_digest}):
+            raise ValueError('protected manifest/packet mismatch')
+        tickets = [self._allocation(db, i) for i in json.loads(row['sealed_inventory'])]
+        needed_keys = {ticket.key for _, _, ticket, _ in tickets}
+        seen_keys = set()
+        refs = snapshot.fence_evidence
+        if tuple(sorted(refs, key=lambda x: (x.supervisor_epoch, x.receipt_id))) != refs or len(set(refs)) != len(refs):
+            raise ValueError('sorted unique fence references required')
+        for ref in refs:
+            evidence = db.execute('SELECT * FROM fence_evidence WHERE id=?', (ref.receipt_id,)).fetchone()
+            if evidence is None: raise ValueError('unrecorded supervisor fence')
+            receipt = record_from_dict(FenceReceipt, json.loads(evidence['payload']))
+            if (ref.supervisor_epoch != self.supervisor_epoch or ref.supervisor_epoch != receipt.supervisor_epoch or
+                ref.store_transition != evidence['transition_id'] or ref.receipt_digest != record_digest(receipt) or
+                receipt.key not in needed_keys): raise ValueError('mismatched fence reference')
+            seen_keys.add(receipt.key)
+        if seen_keys != needed_keys: raise ValueError('missing writer-generation fence')
+        if any(not allocation['released'] for _, allocation, _, _ in tickets): raise ValueError('writer allocation unreleased')
+        releases = tuple(sorted({allocation['release_digest'] for _, allocation, _, _ in tickets}))
+        if snapshot.release_digests != releases: raise ValueError('exact reconciled release set required')
+        data = asdict(record); data['state'] = 'frozen'
+        db.execute('UPDATE workspaces SET payload=?,snapshot=? WHERE id=?',
+            (canonical(data), canonical(asdict(snapshot)), record.id))
+        self._transition(db, record.id, 'workspace_frozen', record_digest(snapshot))
+        return snapshot
+
     def _release_transition(self, db, identity):
         row = db.execute('SELECT MAX(sequence) AS sequence FROM transitions WHERE operation=?', (identity,)).fetchone()
         return row['sequence']
@@ -1731,6 +1810,95 @@ class Store:
         if closures and type(receipt) is DispatchCommit and receipt.action in ('create','start') and receipt.sequence > closures[0].sequence:
             self._fence_generation(db,ticket.key.connection,ticket.key.generation,'contradictory_launch_after_closure')
         return seq
+
+    def _release_allocation(self, db, evidence):
+        if type(evidence) not in (ReleaseEvidence, NoCreateEvidence): raise ValueError('typed release evidence required')
+        validate_record(evidence)
+        table, row, ticket, policy = self._allocation(db, evidence.ticket_id)
+        digest = record_digest(evidence)
+        if row['released']:
+            if row['release_digest'] == digest:
+                return ReleaseResult(ticket.id, 'duplicate', digest, self._release_transition(db, ticket.id))
+            self._integrity_hold(db, ticket.id, row['release_digest'], digest)
+            return ReleaseResult(ticket.id, 'conflict', digest, self._release_transition(db, ticket.id))
+        if row['state'] == 'reserved' or evidence.supervisor_epoch != self.supervisor_epoch:
+            raise ValueError('dispatch and original supervisor required')
+        saved = self._receipts(db, ticket.id)
+        # Observations can be journaled without a separate root receipt.
+        # All reported instances belong to the reconciliation inventory,
+        # not just the selected exit/remove/absence chain.
+        operations = tuple(r.receipt if type(r) is Observation else r for r in saved
+                           if type(r) in (OperationReceipt, Observation))
+        commits = tuple(r for r in saved if type(r) is DispatchCommit)
+        if len(set(evidence.commitments)) != len(evidence.commitments) or set(commits) != set(evidence.commitments):
+            raise ValueError('complete supervisor commitment inventory required')
+        if not commits or any(c.supervisor_epoch != self.supervisor_epoch for c in commits):
+            raise ValueError('known supervisor commitments required')
+        resolutions = evidence.resolutions if type(evidence) is NoCreateEvidence else evidence.no_effect
+        if any(r not in saved or r.commit not in commits or r.sequence <= r.commit.sequence for r in resolutions):
+            raise ValueError('persisted commitment-specific no-effect evidence required')
+        if len({r.commit for r in resolutions}) != len(resolutions): raise ValueError('duplicate resolution')
+        resolved = {r.commit for r in resolutions}
+        absent = evidence.absent
+        if absent not in saved or absent.state != 'absent' or absent.receipt.disposition != 'confirmed' or absent.receipt.ticket_id != ticket.id:
+            raise ValueError('later persisted independent absence required')
+        if evidence.sequence <= absent.receipt.sequence: raise ValueError('release evidence order')
+        if type(evidence) is NoCreateEvidence:
+            closure = evidence.launch_closure
+            if closure not in saved or closure.ticket_id != ticket.id or closure.supervisor_epoch != self.supervisor_epoch:
+                raise ValueError('persisted exact irrevocable launch closure required')
+            positive_commits = [c for c in commits if c.action in ('create','start')]
+            if (closure.basis == 'unused_cancelled' and positive_commits or
+                any(c.sequence >= closure.sequence for c in positive_commits) or
+                any(r.sequence >= closure.sequence for r in resolutions if r.commit in positive_commits) or
+                absent.receipt.sequence <= closure.sequence):
+                raise ValueError('closure/positive resolution/absence order')
+            if any(c.action in ('create', 'start') and c not in resolved for c in commits):
+                raise ValueError('unresolved potentially effective commitment')
+            if (any(r.effect == 'materialized' for r in operations) or
+                    any(type(r) is Observation and r.state in ('present_running', 'present_exited') for r in saved)):
+                raise ValueError('materialized allocation cannot be no-create')
+            if absent.receipt.sequence <= max([c.sequence for c in commits] + [r.sequence for r in resolutions]):
+                raise ValueError('absence must follow no-effect resolution')
+        else:
+            for c in commits:
+                if c not in resolved and not any(r in saved and r.submission == c.submission and r.action == c.action and r.sequence > c.sequence for r in evidence.submissions):
+                    raise ValueError('unresolved submitted commitment')
+            # Definitive cleanup must follow every possibly effective call
+            # and its resolution, including a late receipt for one start.
+            positive_commits = [c for c in commits if c.action in ('create','start')]
+            resolution_sequences = []
+            for commit in positive_commits:
+                matching = [r.sequence for r in saved if type(r) is OperationReceipt and
+                            r.submission == commit.submission and r.action == commit.action]
+                matching += [r.sequence for r in resolutions if r.commit == commit]
+                if not matching: raise ValueError('positive call remains unresolved')
+                resolution_sequences.extend([commit.sequence,*matching])
+            if resolution_sequences and evidence.exited.receipt.sequence <= max(resolution_sequences):
+                raise ValueError('cleanup must follow every positive call resolution')
+            instance = evidence.instance
+            if any((r.instance is not None and r.instance != instance) or
+                   (r.effect == 'materialized' and r.instance is None) for r in operations):
+                raise ValueError('conflicting physical instance remains unresolved')
+            # Cleanup must succeed the latest retained presence, not merely
+            # the selected create/start receipts. Equal-sequence conflicts
+            # cannot be ordered; only the selected exit itself may tie.
+            if any(type(r) is Observation and r.state in ('present_running', 'present_exited') and
+                   r != evidence.exited and r.receipt.sequence >= evidence.exited.receipt.sequence for r in saved):
+                raise ValueError('cleanup predates retained physical presence')
+            if instance.allocation != ticket.allocation or instance.name != ticket.name or instance.labels != ticket.labels:
+                raise ValueError('exact instance identity required')
+            if (evidence.exited not in saved or evidence.removed not in saved or evidence.exited.state != 'present_exited' or
+                evidence.exited.receipt.disposition != 'confirmed' or evidence.removed.action != 'remove' or evidence.removed.disposition != 'confirmed' or
+                any(r.instance != instance for r in (evidence.exited.receipt, evidence.removed, absent.receipt)) or
+                not evidence.exited.receipt.sequence < evidence.removed.sequence < absent.receipt.sequence):
+                raise ValueError('exit/remove/independent-absence chain required')
+        seq = self._transition(db, ticket.id, 'allocation_released', digest)
+        db.execute('UPDATE ' + table + ' SET released=1,release_digest=? WHERE id=?', (digest, ticket.id))
+        if table == 'workload_allocations':
+            db.execute('UPDATE operations SET released=1 WHERE id=?', (ticket.operation,))
+            db.execute('UPDATE run SET active=active-1 WHERE id=1')
+        return ReleaseResult(ticket.id, 'released', digest, seq)
 
     def _runtime_action(self, db, identity, action):
         # One transaction owns validation, fixed inputs and durable commitment.
@@ -2163,6 +2331,50 @@ class Store:
         self._transition(db, identity, 'startup_observed', canonical(asdict(value)))
         return value
 
+    def _bind_session(self, db, identity, binding, runtime, policy):
+        self._positive(db)
+        if type(binding) is not SessionBinding or type(runtime) is not RuntimeEvidence or type(policy) is not PolicyEvidence:
+            raise ValueError('exact binding evidence required')
+        for value in (binding, runtime, policy): validate_record(value)
+        table, row, ticket, launch_policy = self._allocation(db, identity)
+        if table != 'runtime_allocations' or row['state'] != 'thread_created' or row['released']: raise ValueError('bootstrap must complete once')
+        spec = record_from_dict(BootstrapSpec, json.loads(row['spec']))
+        packet = spec.packet
+        self._runtime_authority(db, identity)
+        observations = {r['step']: r for r in db.execute('SELECT * FROM bootstrap_observations WHERE ticket_id=?', (identity,))}
+        startup, observed = self._startup_records(db, identity)
+        if startup is not None and (observed is None or observed.runtime != runtime):
+            raise ValueError('session must bind the observed startup runtime/channel')
+        if set(observations) != {'initialize', 'config_read', 'thread_start'} or any(r['response'] is None for r in observations.values()): raise ValueError('complete persisted bootstrap required')
+        thread_response = json.loads(observations['thread_start']['response'])
+        thread = thread_response['result']['thread']['id']
+        if (binding.ticket_id != identity or binding.key != ticket.key or binding.thread != thread or
+            binding.packet_digest != ticket.packet_digest or binding.policy_digest != packet.policy_digest or
+            binding.config_digest != spec.expected_config_digest or binding.protocol_digest != spec.protocol_digest or
+            binding.runtime_evidence_digest != record_digest(runtime) or binding.thread_response_digest != observations['thread_start']['response_digest'] or
+            binding.channel_ref != runtime.channel_ref or binding.runtime != runtime.instance or
+            runtime.ticket_id != identity or runtime.connection != ticket.key.connection or runtime.generation != ticket.key.generation or
+            policy.ticket_id != identity or policy.spec_digest != ticket.spec_digest or policy.effective_config_digest != spec.expected_config_digest or
+            policy.layers_digest != spec.expected_layers_digest or policy.facts != spec.facts or policy.response_digest != observations['config_read']['response_digest']):
+            raise ValueError('protected binding identity/policy mismatch')
+        instance = runtime.instance
+        if (instance.allocation, instance.name, instance.labels) != (ticket.allocation, ticket.name, ticket.labels): raise ValueError('runtime instance mismatch')
+        saved = self._receipts(db, identity)
+        if (len(runtime.launch_receipts) != 2 or tuple(r.action for r in runtime.launch_receipts) != ('create', 'start') or
+            any(r not in saved or r.disposition != 'confirmed' or r.instance != instance for r in runtime.launch_receipts)):
+            raise ValueError('persisted exact successful runtime launch required')
+        if db.execute("SELECT 1 FROM session_bindings WHERE json_extract(payload,'$.thread')=?", (thread,)).fetchone(): raise ValueError('thread identity reused')
+        assignment = Assignment(packet.key.assignment, packet.key.epoch, packet.key.owner_version,
+            packet.key.connection, packet.key.generation, thread, packet.candidate, packet.workspace,
+            ticket.allocation, 'reviewer-frozen-readonly' if packet.key.role == 'reviewer' else 'owner-writable',
+            packet.commands, packet.turns, binding.id, packet.packet_digest)
+        assignment.validate()
+        db.execute('INSERT INTO session_bindings VALUES(?,?,?,0)', (binding.id, canonical(asdict(binding)), identity))
+        db.execute('INSERT INTO assignments VALUES(?,?,0,0,0,0,NULL)', (assignment.assignment, canonical(asdict(assignment))))
+        db.execute("UPDATE runtime_allocations SET state='registered' WHERE id=?", (identity,))
+        self._transition(db, identity, 'session_registered', record_digest(binding))
+        return binding
+
     def _apply_v3(self, db, method, args):
         if method == 'runtime_clock':
             if args: raise ValueError('runtime clock read takes no arguments')
@@ -2212,27 +2424,7 @@ class Store:
             return authorization
         if method == 'workspace_claim':
             packet, source_digest, scratch = args
-            validate_record(packet); turn_hash(source_digest); normalized_path(scratch)
-            self._positive(db); self._generation_live(db, packet.key)
-            if packet.key.role == 'reviewer': raise ValueError('reviewer requires separate frozen read authorization')
-            if packet.key.run != self.run_id: raise ValueError('packet source/run mismatch')
-            record = WorkspaceRecord(packet.workspace, packet.key, source_digest, packet.resources, packet.policy_digest, scratch, 'claimed')
-            existing = db.execute('SELECT * FROM workspaces WHERE id=?', (packet.workspace,)).fetchone()
-            if existing:
-                if existing['payload'] != canonical(asdict(record)) or existing['packet'] != canonical(asdict(packet)):
-                    raise ValueError('workspace ownership conflict')
-                return record
-            for row in db.execute('SELECT payload FROM workspaces'):
-                other = record_from_dict(WorkspaceRecord, json.loads(row['payload']))
-                if other.state == 'released': continue
-                for a in record.resources:
-                    for b in other.resources:
-                        if a.resource == b.resource and ('rw' in (a.mode, b.mode)):
-                            raise ValueError('exclusive resource claim conflict')
-                if scratch == other.scratch: raise ValueError('workspace scratch reused')
-            db.execute('INSERT INTO workspaces VALUES(?,?,?,NULL,NULL,NULL)', (record.id, canonical(asdict(record)), canonical(asdict(packet))))
-            self._transition(db, record.id, 'workspace_claimed', packet.packet_digest)
-            return record
+            return self._claim_workspace(db, packet, source_digest, scratch)
         if method in ('runtime_preflight', 'runtime_reserve'):
             spec, policy = args
             if type(spec) is not BootstrapSpec or type(policy) not in (RuntimeLaunchPolicy, SupervisedRuntimePolicy, ContainedRuntimePolicy): raise ValueError('runtime spec/policy required')
@@ -2317,22 +2509,7 @@ class Store:
             return ReleaseResult(ticket.id, 'released', digest, seq)
         if method == 'workspace_seal':
             identity, version = args
-            self._positive(db)
-            row, record, packet = self._workspace(db, identity)
-            if type(version) is not int or version != record.key.owner_version: raise ValueError('seal owner mismatch')
-            if row['seal_transition'] is not None: return row['seal_transition']
-            if record.state != 'claimed': raise ValueError('workspace not live')
-            inventory = []
-            for table, kind in (('runtime_allocations', RuntimeTicket), ('workload_allocations', WorkloadTicket)):
-                for allocation in db.execute('SELECT payload FROM ' + table):
-                    ticket = record_from_dict(kind, json.loads(allocation['payload']))
-                    if ticket.key == record.key:
-                        inventory.append(ticket.id)
-            seq = self._transition(db, identity, 'workspace_sealed', canonical(asdict(record.key)))
-            data = asdict(record); data['state'] = 'sealed'
-            db.execute('UPDATE workspaces SET payload=?,seal_transition=?,sealed_inventory=? WHERE id=?',
-                       (canonical(data), seq, canonical(sorted(inventory)), identity))
-            return seq
+            return self._seal_workspace(db, identity, version)
         if method == 'record_fence':
             receipt, = args
             if type(receipt) is not FenceReceipt: raise ValueError('typed supervisor fence required')
@@ -2356,134 +2533,13 @@ class Store:
             return FenceEvidenceRef(receipt.supervisor_epoch, receipt.id, record_digest(receipt), seq)
         if method == 'workspace_freeze':
             snapshot, = args
-            if type(snapshot) is not FrozenSnapshot: raise ValueError('typed snapshot required')
-            validate_record(snapshot); self._positive(db)
-            row, record, packet = self._workspace(db, snapshot.workspace)
-            if row['snapshot']:
-                if row['snapshot'] != canonical(asdict(snapshot)): raise ValueError('snapshot conflict')
-                return snapshot
-            if record.state != 'sealed' or snapshot.key != record.key or snapshot.seal_transition != row['seal_transition']:
-                raise ValueError('exact persisted same-owner seal required')
-            configs = {json.loads(r['spec'])['expected_config_digest'] for r in db.execute('SELECT spec FROM runtime_allocations')
-                       if json.loads(r['spec'])['packet']['key'] == asdict(record.key)}
-            if (snapshot.base_digest != record.source_digest or snapshot.plan_digest != packet.plan_digest or
-                    configs != {snapshot.config_digest}):
-                raise ValueError('protected manifest/packet mismatch')
-            tickets = [self._allocation(db, i) for i in json.loads(row['sealed_inventory'])]
-            needed_keys = {ticket.key for _, _, ticket, _ in tickets}
-            seen_keys = set()
-            refs = snapshot.fence_evidence
-            if tuple(sorted(refs, key=lambda x: (x.supervisor_epoch, x.receipt_id))) != refs or len(set(refs)) != len(refs):
-                raise ValueError('sorted unique fence references required')
-            for ref in refs:
-                evidence = db.execute('SELECT * FROM fence_evidence WHERE id=?', (ref.receipt_id,)).fetchone()
-                if evidence is None: raise ValueError('unrecorded supervisor fence')
-                receipt = record_from_dict(FenceReceipt, json.loads(evidence['payload']))
-                if (ref.supervisor_epoch != self.supervisor_epoch or ref.supervisor_epoch != receipt.supervisor_epoch or
-                    ref.store_transition != evidence['transition_id'] or ref.receipt_digest != record_digest(receipt) or
-                    receipt.key not in needed_keys): raise ValueError('mismatched fence reference')
-                seen_keys.add(receipt.key)
-            if seen_keys != needed_keys: raise ValueError('missing writer-generation fence')
-            if any(not allocation['released'] for _, allocation, _, _ in tickets): raise ValueError('writer allocation unreleased')
-            releases = tuple(sorted({allocation['release_digest'] for _, allocation, _, _ in tickets}))
-            if snapshot.release_digests != releases: raise ValueError('exact reconciled release set required')
-            data = asdict(record); data['state'] = 'frozen'
-            db.execute('UPDATE workspaces SET payload=?,snapshot=? WHERE id=?',
-                (canonical(data), canonical(asdict(snapshot)), record.id))
-            self._transition(db, record.id, 'workspace_frozen', record_digest(snapshot))
-            return snapshot
+            return self._freeze_workspace(db, snapshot)
         if method == 'allocation_receipt':
             receipt, = args
             return self._record_allocation_receipt(db, receipt)
         if method == 'release_allocation':
             evidence, = args
-            if type(evidence) not in (ReleaseEvidence, NoCreateEvidence): raise ValueError('typed release evidence required')
-            validate_record(evidence)
-            table, row, ticket, policy = self._allocation(db, evidence.ticket_id)
-            digest = record_digest(evidence)
-            if row['released']:
-                if row['release_digest'] == digest:
-                    return ReleaseResult(ticket.id, 'duplicate', digest, self._release_transition(db, ticket.id))
-                self._integrity_hold(db, ticket.id, row['release_digest'], digest)
-                return ReleaseResult(ticket.id, 'conflict', digest, self._release_transition(db, ticket.id))
-            if row['state'] == 'reserved' or evidence.supervisor_epoch != self.supervisor_epoch:
-                raise ValueError('dispatch and original supervisor required')
-            saved = self._receipts(db, ticket.id)
-            # Observations can be journaled without a separate root receipt.
-            # All reported instances belong to the reconciliation inventory,
-            # not just the selected exit/remove/absence chain.
-            operations = tuple(r.receipt if type(r) is Observation else r for r in saved
-                               if type(r) in (OperationReceipt, Observation))
-            commits = tuple(r for r in saved if type(r) is DispatchCommit)
-            if len(set(evidence.commitments)) != len(evidence.commitments) or set(commits) != set(evidence.commitments):
-                raise ValueError('complete supervisor commitment inventory required')
-            if not commits or any(c.supervisor_epoch != self.supervisor_epoch for c in commits):
-                raise ValueError('known supervisor commitments required')
-            resolutions = evidence.resolutions if type(evidence) is NoCreateEvidence else evidence.no_effect
-            if any(r not in saved or r.commit not in commits or r.sequence <= r.commit.sequence for r in resolutions):
-                raise ValueError('persisted commitment-specific no-effect evidence required')
-            if len({r.commit for r in resolutions}) != len(resolutions): raise ValueError('duplicate resolution')
-            resolved = {r.commit for r in resolutions}
-            absent = evidence.absent
-            if absent not in saved or absent.state != 'absent' or absent.receipt.disposition != 'confirmed' or absent.receipt.ticket_id != ticket.id:
-                raise ValueError('later persisted independent absence required')
-            if evidence.sequence <= absent.receipt.sequence: raise ValueError('release evidence order')
-            if type(evidence) is NoCreateEvidence:
-                closure = evidence.launch_closure
-                if closure not in saved or closure.ticket_id != ticket.id or closure.supervisor_epoch != self.supervisor_epoch:
-                    raise ValueError('persisted exact irrevocable launch closure required')
-                positive_commits = [c for c in commits if c.action in ('create','start')]
-                if (closure.basis == 'unused_cancelled' and positive_commits or
-                    any(c.sequence >= closure.sequence for c in positive_commits) or
-                    any(r.sequence >= closure.sequence for r in resolutions if r.commit in positive_commits) or
-                    absent.receipt.sequence <= closure.sequence):
-                    raise ValueError('closure/positive resolution/absence order')
-                if any(c.action in ('create', 'start') and c not in resolved for c in commits):
-                    raise ValueError('unresolved potentially effective commitment')
-                if (any(r.effect == 'materialized' for r in operations) or
-                        any(type(r) is Observation and r.state in ('present_running', 'present_exited') for r in saved)):
-                    raise ValueError('materialized allocation cannot be no-create')
-                if absent.receipt.sequence <= max([c.sequence for c in commits] + [r.sequence for r in resolutions]):
-                    raise ValueError('absence must follow no-effect resolution')
-            else:
-                for c in commits:
-                    if c not in resolved and not any(r in saved and r.submission == c.submission and r.action == c.action and r.sequence > c.sequence for r in evidence.submissions):
-                        raise ValueError('unresolved submitted commitment')
-                # Definitive cleanup must follow every possibly effective call
-                # and its resolution, including a late receipt for one start.
-                positive_commits = [c for c in commits if c.action in ('create','start')]
-                resolution_sequences = []
-                for commit in positive_commits:
-                    matching = [r.sequence for r in saved if type(r) is OperationReceipt and
-                                r.submission == commit.submission and r.action == commit.action]
-                    matching += [r.sequence for r in resolutions if r.commit == commit]
-                    if not matching: raise ValueError('positive call remains unresolved')
-                    resolution_sequences.extend([commit.sequence,*matching])
-                if resolution_sequences and evidence.exited.receipt.sequence <= max(resolution_sequences):
-                    raise ValueError('cleanup must follow every positive call resolution')
-                instance = evidence.instance
-                if any((r.instance is not None and r.instance != instance) or
-                       (r.effect == 'materialized' and r.instance is None) for r in operations):
-                    raise ValueError('conflicting physical instance remains unresolved')
-                # Cleanup must succeed the latest retained presence, not merely
-                # the selected create/start receipts. Equal-sequence conflicts
-                # cannot be ordered; only the selected exit itself may tie.
-                if any(type(r) is Observation and r.state in ('present_running', 'present_exited') and
-                       r != evidence.exited and r.receipt.sequence >= evidence.exited.receipt.sequence for r in saved):
-                    raise ValueError('cleanup predates retained physical presence')
-                if instance.allocation != ticket.allocation or instance.name != ticket.name or instance.labels != ticket.labels:
-                    raise ValueError('exact instance identity required')
-                if (evidence.exited not in saved or evidence.removed not in saved or evidence.exited.state != 'present_exited' or
-                    evidence.exited.receipt.disposition != 'confirmed' or evidence.removed.action != 'remove' or evidence.removed.disposition != 'confirmed' or
-                    any(r.instance != instance for r in (evidence.exited.receipt, evidence.removed, absent.receipt)) or
-                    not evidence.exited.receipt.sequence < evidence.removed.sequence < absent.receipt.sequence):
-                    raise ValueError('exit/remove/independent-absence chain required')
-            seq = self._transition(db, ticket.id, 'allocation_released', digest)
-            db.execute('UPDATE ' + table + ' SET released=1,release_digest=? WHERE id=?', (digest, ticket.id))
-            if table == 'workload_allocations':
-                db.execute('UPDATE operations SET released=1 WHERE id=?', (ticket.operation,))
-                db.execute('UPDATE run SET active=active-1 WHERE id=1')
-            return ReleaseResult(ticket.id, 'released', digest, seq)
+            return self._release_allocation(db, evidence)
         if method in ('bootstrap_expect', 'bootstrap_observation', 'bootstrap_step'):
             identity = args[0]
             self._positive(db)
@@ -2528,48 +2584,7 @@ class Store:
             return seq
         if method == 'bind_session':
             identity, binding, runtime, policy = args
-            self._positive(db)
-            if type(binding) is not SessionBinding or type(runtime) is not RuntimeEvidence or type(policy) is not PolicyEvidence:
-                raise ValueError('exact binding evidence required')
-            for value in (binding, runtime, policy): validate_record(value)
-            table, row, ticket, launch_policy = self._allocation(db, identity)
-            if table != 'runtime_allocations' or row['state'] != 'thread_created' or row['released']: raise ValueError('bootstrap must complete once')
-            spec = record_from_dict(BootstrapSpec, json.loads(row['spec']))
-            packet = spec.packet
-            self._runtime_authority(db, identity)
-            observations = {r['step']: r for r in db.execute('SELECT * FROM bootstrap_observations WHERE ticket_id=?', (identity,))}
-            startup, observed = self._startup_records(db, identity)
-            if startup is not None and (observed is None or observed.runtime != runtime):
-                raise ValueError('session must bind the observed startup runtime/channel')
-            if set(observations) != {'initialize', 'config_read', 'thread_start'} or any(r['response'] is None for r in observations.values()): raise ValueError('complete persisted bootstrap required')
-            thread_response = json.loads(observations['thread_start']['response'])
-            thread = thread_response['result']['thread']['id']
-            if (binding.ticket_id != identity or binding.key != ticket.key or binding.thread != thread or
-                binding.packet_digest != ticket.packet_digest or binding.policy_digest != packet.policy_digest or
-                binding.config_digest != spec.expected_config_digest or binding.protocol_digest != spec.protocol_digest or
-                binding.runtime_evidence_digest != record_digest(runtime) or binding.thread_response_digest != observations['thread_start']['response_digest'] or
-                binding.channel_ref != runtime.channel_ref or binding.runtime != runtime.instance or
-                runtime.ticket_id != identity or runtime.connection != ticket.key.connection or runtime.generation != ticket.key.generation or
-                policy.ticket_id != identity or policy.spec_digest != ticket.spec_digest or policy.effective_config_digest != spec.expected_config_digest or
-                policy.layers_digest != spec.expected_layers_digest or policy.facts != spec.facts or policy.response_digest != observations['config_read']['response_digest']):
-                raise ValueError('protected binding identity/policy mismatch')
-            instance = runtime.instance
-            if (instance.allocation, instance.name, instance.labels) != (ticket.allocation, ticket.name, ticket.labels): raise ValueError('runtime instance mismatch')
-            saved = self._receipts(db, identity)
-            if (len(runtime.launch_receipts) != 2 or tuple(r.action for r in runtime.launch_receipts) != ('create', 'start') or
-                any(r not in saved or r.disposition != 'confirmed' or r.instance != instance for r in runtime.launch_receipts)):
-                raise ValueError('persisted exact successful runtime launch required')
-            if db.execute("SELECT 1 FROM session_bindings WHERE json_extract(payload,'$.thread')=?", (thread,)).fetchone(): raise ValueError('thread identity reused')
-            assignment = Assignment(packet.key.assignment, packet.key.epoch, packet.key.owner_version,
-                packet.key.connection, packet.key.generation, thread, packet.candidate, packet.workspace,
-                ticket.allocation, 'reviewer-frozen-readonly' if packet.key.role == 'reviewer' else 'owner-writable',
-                packet.commands, packet.turns, binding.id, packet.packet_digest)
-            assignment.validate()
-            db.execute('INSERT INTO session_bindings VALUES(?,?,?,0)', (binding.id, canonical(asdict(binding)), identity))
-            db.execute('INSERT INTO assignments VALUES(?,?,0,0,0,0,NULL)', (assignment.assignment, canonical(asdict(assignment))))
-            db.execute("UPDATE runtime_allocations SET state='registered' WHERE id=?", (identity,))
-            self._transition(db, identity, 'session_registered', record_digest(binding))
-            return binding
+            return self._bind_session(db, identity, binding, runtime, policy)
         if method == 'packet_ack':
             ack, = args
             self._positive(db)
