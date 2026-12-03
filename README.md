@@ -20,8 +20,8 @@ different model. One ephemeral Codex child does the local work and runs relevant
 checks. The parent chat verifies the result, commits accepted work locally when
 required checks pass, and posts the issue follow-up within your permissions.
 
-Once the candidate is on PyPI, install the pinned version in the opted-in
-project's existing `.agent-runner/venv`:
+Install the [PyPI release candidate](https://pypi.org/project/maxxab-agent-runner/0.1.0rc7/)
+in the opted-in project's existing `.agent-runner/venv`:
 
 ```sh
 uv pip install --python "$PROJECT/.agent-runner/venv/bin/python" 'maxxab-agent-runner==0.1.0rc7'

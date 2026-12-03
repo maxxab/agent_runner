@@ -292,3 +292,26 @@ Wheel SHA-256
 All 55 fresh-work tests and eight advisory CLI tests passed. A live Codex
 work run was outside this review. Wheel SHA-256
 `ef9b2af21264731f4a519248b91f4c3443d7b34141fd726e5d56edd2cbded753`.
+
+## Public PyPI release of 0.1.0rc7
+
+On 3 December 2026 the renamed distribution
+[`maxxab-agent-runner==0.1.0rc7`](https://pypi.org/project/maxxab-agent-runner/0.1.0rc7/)
+was published from [tag v0.1.0rc7](https://github.com/maxxab/agent_runner/tree/v0.1.0rc7)
+at commit `980188c3cf6dc374d19cae08ec67f7c84c232662`. The
+[tagged GitHub run](https://github.com/maxxab/agent_runner/actions/runs/46998566245)
+passed source and installed-package checks and verified both artifacts before
+PyPI rejected the Trusted Publisher exchange. A one-time authenticated Twine
+upload published the same files. This upload carries no Trusted Publishing
+attestations. Future tag-triggered uploads need the PyPI Trusted Publisher
+registration for `maxxab/agent_runner`, workflow `release.yml`, environment `pypi`.
+
+| PyPI file | SHA-256 |
+| --- | --- |
+| `maxxab_agent_runner-0.1.0rc7-py3-none-any.whl` | `19a120fa5599be5a79357ea33242d8ddb8197ff98302df67f2bd2770f2556372` |
+| `maxxab_agent_runner-0.1.0rc7.tar.gz` | `15efcb8dac1f9a5ba207f533c9db17fbdb8af9f6ec0a4c436707f30606c6979f` |
+
+Both hashes matched PyPI's release metadata. A fresh project-local Python
+environment installed the pinned wheel from public PyPI. Distribution metadata,
+the isolated import path, `agent-runner --help`, and
+`agent-runner issues --help` passed.
