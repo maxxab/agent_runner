@@ -446,6 +446,68 @@ def watchdog(root):
     return 0
 
 
+def _run_role(state, role, call, watch, root):
+    ensure_watchdog(state, watch)
+    ensure_admission(state)
+    item = state['allocations'][role]
+    item['uncertain'].append('create')
+    write_json(root / 'state.json', state)  # identity and intent precede effect
+    ensure_watchdog(state, watch)
+    ensure_admission(state)
+    output = checked(call, create_args(state, role), timeout=10).strip()
+    if not HASH.fullmatch(output):
+        raise ValueError('malformed create acknowledgement')
+    item['id'], item['created'] = output, True
+    item['uncertain'].remove('create')
+    write_json(root / 'state.json', state)
+    obj = inspect_one(item, call)
+    verify_policy(state, role, obj)
+    item['observed_policy'] = obj
+    ensure_watchdog(state, watch)
+    ensure_admission(state)
+    item['uncertain'].append('start')
+    write_json(root / 'state.json', state)
+    ensure_watchdog(state, watch)
+    ensure_admission(state)
+    checked(call, ['container','start',item['id']])
+    item['uncertain'].remove('start')
+    write_json(root / 'state.json', state)
+    while True:
+        ensure_watchdog(state, watch)
+        ensure_admission(state)
+        logs = checked(call, ['container','logs',item['id']]).strip()
+        if logs:
+            probe = strict_json(logs)
+            break
+        time.sleep(0.1)
+    if (not isinstance(probe, dict) or probe.get('assertions') != 'PASS'
+            or probe.get('marker') != state['run_id'] or probe.get('role') != role):
+        raise ValueError('malformed role probe')
+    item['probe'] = probe
+    state['roles'][role] = 'PASS'
+    obj = inspect_one(item, call)
+    identities = None
+    try:
+        identities = observe_tree(item, obj, probe, call, state['run_id'])
+        item['host_processes'] = identities
+    except (OSError, ValueError, KeyError, StopIteration) as error:
+        item['process_observation_error'] = str(error)
+    ensure_watchdog(state, watch)
+    mutation(item, call, 'kill', ['container','kill','--signal=KILL',item['id']], state)
+    obj = inspect_one(item, call)
+    if identities is not None:
+        end = min(time.monotonic() + 2, state['cleanup_monotonic'])
+        while not tree_exited(identities) and time.monotonic() < end:
+            time.sleep(0.05)
+        item['process_tree'] = 'PASS' if tree_exited(identities) else 'UNKNOWN'
+    else:
+        item['process_tree'] = 'BLOCKED'
+    cleanup_one(state, role, call)
+    write_json(root / 'state.json', state)
+    if item['cleanup'] != 'PASS' or item['uncertain']:
+        raise ValueError('previous allocation cleanup unresolved')
+
+
 def run(args):
     validate_pin(args.image)
     socket = Path(args.socket)
@@ -499,65 +561,7 @@ def run(args):
                 raise ValueError('immutable image identity not confirmed')
             state['image_observed'] = {'Id':images[0]}
             for role in ['owner', 'reviewer']:
-                ensure_watchdog(state, watch)
-                ensure_admission(state)
-                item = state['allocations'][role]
-                item['uncertain'].append('create')
-                write_json(root / 'state.json', state)  # identity and intent precede effect
-                ensure_watchdog(state, watch)
-                ensure_admission(state)
-                output = checked(call, create_args(state, role), timeout=10).strip()
-                if not HASH.fullmatch(output):
-                    raise ValueError('malformed create acknowledgement')
-                item['id'], item['created'] = output, True
-                item['uncertain'].remove('create')
-                write_json(root / 'state.json', state)
-                obj = inspect_one(item, call)
-                verify_policy(state, role, obj)
-                item['observed_policy'] = obj
-                ensure_watchdog(state, watch)
-                ensure_admission(state)
-                item['uncertain'].append('start')
-                write_json(root / 'state.json', state)
-                ensure_watchdog(state, watch)
-                ensure_admission(state)
-                checked(call, ['container','start',item['id']])
-                item['uncertain'].remove('start')
-                write_json(root / 'state.json', state)
-                while True:
-                    ensure_watchdog(state, watch)
-                    ensure_admission(state)
-                    logs = checked(call, ['container','logs',item['id']]).strip()
-                    if logs:
-                        probe = strict_json(logs)
-                        break
-                    time.sleep(0.1)
-                if (not isinstance(probe, dict) or probe.get('assertions') != 'PASS'
-                        or probe.get('marker') != state['run_id'] or probe.get('role') != role):
-                    raise ValueError('malformed role probe')
-                item['probe'] = probe
-                state['roles'][role] = 'PASS'
-                obj = inspect_one(item, call)
-                identities = None
-                try:
-                    identities = observe_tree(item, obj, probe, call, state['run_id'])
-                    item['host_processes'] = identities
-                except (OSError, ValueError, KeyError, StopIteration) as error:
-                    item['process_observation_error'] = str(error)
-                ensure_watchdog(state, watch)
-                mutation(item, call, 'kill', ['container','kill','--signal=KILL',item['id']], state)
-                obj = inspect_one(item, call)
-                if identities is not None:
-                    end = min(time.monotonic() + 2, state['cleanup_monotonic'])
-                    while not tree_exited(identities) and time.monotonic() < end:
-                        time.sleep(0.05)
-                    item['process_tree'] = 'PASS' if tree_exited(identities) else 'UNKNOWN'
-                else:
-                    item['process_tree'] = 'BLOCKED'
-                cleanup_one(state, role, call)
-                write_json(root / 'state.json', state)
-                if item['cleanup'] != 'PASS' or item['uncertain']:
-                    raise ValueError('previous allocation cleanup unresolved')
+                _run_role(state, role, call, watch, root)
             if all(a.get('process_tree') == 'PASS' for a in state['allocations'].values()):
                 state['process_tree'] = 'PASS'
     except (OSError, ValueError, KeyError, TypeError, AttributeError, TimeoutError) as error:

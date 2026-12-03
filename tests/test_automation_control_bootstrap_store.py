@@ -1,4 +1,5 @@
 """Real temporary v3 Store boundaries; external effects are never invoked."""
+from contextlib import contextmanager
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,16 +7,27 @@ from dataclasses import replace
 import automation.control_store as cs
 
 
+@contextmanager
+def disposable_store(filename='store'):
+    with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
+        store = cs.Store(
+            Path(root) / filename, cs.Run(100, 5, 8, 2, 2),
+            policy=cs.TurnPolicy('synthetic', 'medium', 4096, 16, 2048),
+            queue_bound=8, run_id='run', resources=cs.ResourceLimits(2, 1, 2),
+            supervisor_epoch='sup', clock=lambda: 10,
+        )
+        try:
+            yield store
+        finally:
+            store.close()
+
+
 class BootstrapStoreTests(unittest.TestCase):
     def test_runtime_reservation_requires_immutable_policy_and_preserves_capacity(self):
         self.assertTrue(hasattr(cs, 'RuntimeLaunchPolicy'), 'reviewed immutable launch policy missing')
         from control_bootstrap_fixtures import packet_spec_policy
         packet, spec, policy = packet_spec_policy()
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store = cs.Store(Path(root) / 'store', cs.Run(100, 5, 8, 2, 2),
-                policy=cs.TurnPolicy('synthetic', 'medium', 4096, 16, 2048), queue_bound=8,
-                run_id='run', resources=cs.ResourceLimits(2, 1, 2), supervisor_epoch='sup', clock=lambda: 10)
-            self.addCleanup(store.close)
+        with disposable_store() as store:
             call = lambda m, *a: store.submit(m, *a).result(3)
             call('workspace_claim', packet, packet.candidate, '/scratch/owner')
             ticket = call('runtime_reserve', spec, policy)
@@ -59,11 +71,7 @@ class BootstrapStoreTests(unittest.TestCase):
         from control_bootstrap_fixtures import packet_spec_policy, H
         packet, spec, policy = packet_spec_policy()
         spec = replace(spec, expected_config_digest='2' * 64)
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store = cs.Store(Path(root) / 'store', cs.Run(100, 5, 8, 2, 2),
-                policy=cs.TurnPolicy('synthetic', 'medium', 4096, 16, 2048), queue_bound=8,
-                run_id='run', resources=cs.ResourceLimits(2, 1, 2), supervisor_epoch='sup', clock=lambda: 10)
-            self.addCleanup(store.close)
+        with disposable_store() as store:
             call = lambda m, *a: store.submit(m, *a).result(3)
             call('workspace_claim', packet, packet.candidate, '/scratch/owner')
             ticket = call('runtime_reserve', spec, policy)
@@ -87,11 +95,7 @@ class BootstrapStoreTests(unittest.TestCase):
     def test_dispatch_commit_without_no_effect_cannot_release_and_conflict_holds_run(self):
         from control_bootstrap_fixtures import packet_spec_policy, H
         packet, spec, policy = packet_spec_policy()
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store = cs.Store(Path(root) / 'store', cs.Run(100, 5, 8, 2, 2),
-                policy=cs.TurnPolicy('synthetic', 'medium', 4096, 16, 2048), queue_bound=8,
-                run_id='run', resources=cs.ResourceLimits(2, 1, 2), supervisor_epoch='sup', clock=lambda: 10)
-            self.addCleanup(store.close)
+        with disposable_store() as store:
             call = lambda m, *a: store.submit(m, *a).result(3)
             call('workspace_claim', packet, packet.candidate, '/scratch/owner')
             ticket = call('runtime_reserve', spec, policy)
@@ -121,11 +125,7 @@ class BootstrapStoreTests(unittest.TestCase):
     def test_bootstrap_expect_is_one_shot_and_requires_dispatch(self):
         from control_bootstrap_fixtures import packet_spec_policy, H
         packet, spec, policy = packet_spec_policy()
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store = cs.Store(Path(root) / 'store', cs.Run(100, 5, 8, 2, 2),
-                policy=cs.TurnPolicy('synthetic', 'medium', 4096, 16, 2048), queue_bound=8,
-                run_id='run', resources=cs.ResourceLimits(2, 1, 2), supervisor_epoch='sup', clock=lambda: 10)
-            self.addCleanup(store.close)
+        with disposable_store() as store:
             call = lambda m, *a: store.submit(m, *a).result(3)
             call('workspace_claim', packet, packet.candidate, '/scratch/owner')
             ticket = call('runtime_reserve', spec, policy)
@@ -139,11 +139,7 @@ class BootstrapStoreTests(unittest.TestCase):
     def test_unacknowledged_owner_cannot_start_work_and_ack_turn_is_charged_once(self):
         self.assertTrue(hasattr(cs, 'SessionBinding'))
         from control_bootstrap_fixtures import registered_session, H
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store = cs.Store(Path(root) / 'store', cs.Run(100, 5, 8, 2, 2),
-                policy=cs.TurnPolicy('synthetic', 'medium', 4096, 16, 2048), queue_bound=8,
-                run_id='run', resources=cs.ResourceLimits(2, 1, 2), supervisor_epoch='sup', clock=lambda: 10)
-            self.addCleanup(store.close)
+        with disposable_store() as store:
             packet,_,_,_,binding=registered_session(store,role='owner',acknowledge=False)
             call=lambda m,*a:store.submit(m,*a).result(3)
             with self.assertRaises(ValueError):call('turn_reserve',packet.key.connection,packet.key.generation,'owner','work','work-wire',H)
@@ -156,11 +152,7 @@ class BootstrapStoreTests(unittest.TestCase):
 
     def test_command_reserves_distinct_workload_and_never_reuses_runtime_allocation(self):
         from control_bootstrap_fixtures import registered_session, workload_policy, H
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store = cs.Store(Path(root) / 'store', cs.Run(100, 5, 8, 2, 2),
-                policy=cs.TurnPolicy('synthetic','medium',4096,16,2048),queue_bound=8,
-                run_id='run',resources=cs.ResourceLimits(2,1,2),supervisor_epoch='sup',clock=lambda:10)
-            self.addCleanup(store.close)
+        with disposable_store() as store:
             packet,_,_,runtime,_=registered_session(store)
             call=lambda m,*a:store.submit(m,*a).result(3)
             record=call('turn_reserve',packet.key.connection,packet.key.generation,'owner','work','wire',H)['record']
@@ -226,10 +218,8 @@ class BootstrapStoreTests(unittest.TestCase):
     def test_durable_generation_fence_prevents_claim_and_runtime_dispatch(self):
         from control_bootstrap_fixtures import packet_spec_policy
         for before_claim in (True, False):
-            with self.subTest(before_claim=before_claim), tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-                store=cs.Store(Path(root)/'db',cs.Run(100,5,8,2,2),policy=cs.TurnPolicy('synthetic','medium',4096,16,2048),
-                    queue_bound=8,run_id='run',resources=cs.ResourceLimits(2,1,2),supervisor_epoch='sup',clock=lambda:10)
-                self.addCleanup(store.close);call=lambda m,*a:store.submit(m,*a).result(3)
+            with self.subTest(before_claim=before_claim), disposable_store('db') as store:
+                call=lambda m,*a:store.submit(m,*a).result(3)
                 packet,spec,policy=packet_spec_policy()
                 if not before_claim:
                     call('workspace_claim',packet,packet.candidate,'/scratch/owner')
@@ -241,10 +231,8 @@ class BootstrapStoreTests(unittest.TestCase):
 
     def test_cancelled_workload_dispatch_cannot_reconsume_credited_capacity(self):
         from control_bootstrap_fixtures import registered_session, workload_policy, H
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store=cs.Store(Path(root)/'db',cs.Run(100,5,8,2,2),policy=cs.TurnPolicy('synthetic','medium',4096,16,2048),
-                queue_bound=8,run_id='run',resources=cs.ResourceLimits(2,1,2),supervisor_epoch='sup',clock=lambda:10)
-            self.addCleanup(store.close);call=lambda m,*a:store.submit(m,*a).result(3)
+        with disposable_store('db') as store:
+            call=lambda m,*a:store.submit(m,*a).result(3)
             packet,_,_,_,_=registered_session(store)
             turn=call('turn_reserve',packet.key.connection,packet.key.generation,'owner','work','wire',H)['record']
             call('turn_dispatch',turn['id']);call('turn_bind',turn['id'],'server','inProgress',H)
@@ -266,10 +254,8 @@ class BootstrapStoreTests(unittest.TestCase):
     def test_materialized_cleanup_must_follow_late_start_resolution(self):
         from control_bootstrap_fixtures import packet_spec_policy, release_evidence
         from concurrent.futures import Future
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store=cs.Store(Path(root)/'db',cs.Run(100,5,8,2,2),policy=cs.TurnPolicy('synthetic','medium',4096,16,2048),
-                queue_bound=8,run_id='run',resources=cs.ResourceLimits(2,1,2),supervisor_epoch='sup',clock=lambda:10)
-            self.addCleanup(store.close);call=lambda m,*a:store.submit(m,*a).result(3)
+        with disposable_store('db') as store:
+            call=lambda m,*a:store.submit(m,*a).result(3)
             packet,spec,policy=packet_spec_policy();call('workspace_claim',packet,packet.candidate,'/scratch/owner')
             ticket=call('runtime_reserve',spec,policy);call('runtime_dispatch',ticket.id)
             class Collector:
@@ -289,10 +275,9 @@ class BootstrapStoreTests(unittest.TestCase):
         for target in ('runtime_reserve','runtime_dispatch','bootstrap_expect','bootstrap_observation','bootstrap_step','bind_session'):
             for receipt_fence in (False, True):
                 if receipt_fence and target=='runtime_reserve':continue
-                with self.subTest(target=target,receipt=receipt_fence),tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-                    store=cs.Store(Path(root)/'db',cs.Run(100,5,8,2,2),policy=cs.TurnPolicy('synthetic','medium',4096,16,2048),
-                        queue_bound=8,run_id='run',resources=cs.ResourceLimits(2,1,2),supervisor_epoch='sup',clock=lambda:10)
-                    self.addCleanup(store.close);original=store.submit;injected=[]
+                with self.subTest(target=target, receipt=receipt_fence), disposable_store('db') as store:
+                    original = store.submit
+                    injected = []
                     packet,_,_=packet_spec_policy(role='main')
                     def submit(method,*args):
                         if method==target and not injected:
@@ -363,10 +348,8 @@ class BootstrapStoreTests(unittest.TestCase):
 
     def test_no_create_requires_exact_persisted_closure_and_later_absence(self):
         from control_bootstrap_fixtures import packet_spec_policy,H
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store=cs.Store(Path(root)/'db',cs.Run(100,5,8,2,2),policy=cs.TurnPolicy('synthetic','medium',4096,16,2048),
-                queue_bound=8,run_id='run',resources=cs.ResourceLimits(2,1,2),supervisor_epoch='sup',clock=lambda:10)
-            self.addCleanup(store.close);call=lambda m,*a:store.submit(m,*a).result(3)
+        with disposable_store('db') as store:
+            call=lambda m,*a:store.submit(m,*a).result(3)
             packet,spec,policy=packet_spec_policy();call('workspace_claim',packet,H,'/scratch/owner');ticket=call('runtime_reserve',spec,policy)
             call('runtime_dispatch',ticket.id)
             def closure(sequence=1,**changes):
@@ -390,10 +373,8 @@ class BootstrapStoreTests(unittest.TestCase):
 
     def test_no_create_cannot_reuse_absence_preceding_launch_closure(self):
         from control_bootstrap_fixtures import packet_spec_policy,H
-        with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
-            store=cs.Store(Path(root)/'db',cs.Run(100,5,8,2,2),policy=cs.TurnPolicy('synthetic','medium',4096,16,2048),
-                queue_bound=8,run_id='run',resources=cs.ResourceLimits(2,1,2),supervisor_epoch='sup',clock=lambda:10)
-            self.addCleanup(store.close);call=lambda m,*a:store.submit(m,*a).result(3)
+        with disposable_store('db') as store:
+            call=lambda m,*a:store.submit(m,*a).result(3)
             packet,spec,policy=packet_spec_policy();call('workspace_claim',packet,H,'/scratch/owner');ticket=call('runtime_reserve',spec,policy)
             call('runtime_dispatch',ticket.id)
             commit=cs.DispatchCommit(ticket.id,'inspect','inspect','sup',1)
