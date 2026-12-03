@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from automation import cli
+from automation.fresh_github import GitHub
 from automation.supervised_run import _invoke
 from tests import test_automation_fresh_work as fixtures
 from tests.test_automation_fresh_github import issue, BASE
@@ -54,10 +55,23 @@ class FreshCliTests(unittest.TestCase):
         self.source.values[BASE+'/1'] = ranked
         self.write_gh(open_issues=[ranked])
         self.source.checks.unlink()
-        with patch('automation.supervised_run._invoke', wraps=_invoke) as invoke:
+        clients = []
+
+        def github_client(repository, *, env_file):
+            client = GitHub(repository, env_file=env_file)
+            clients.append(client)
+            return client
+
+        with (
+            patch('automation.fresh_work.GitHub', side_effect=github_client),
+            patch('automation.supervised_run._invoke', wraps=_invoke) as invoke,
+        ):
             code, out, err = self.call(
                 self.args[:3]+['--from-chat', '--priority', '--chat-model', 'invoking-chat-model'],
                 answer='', terminal=False)
+        self.assertEqual(code, 0, err)
+        # Listing, priority dependencies, review, and the two launch rechecks.
+        self.assertEqual([client.requests for client in clients], [1, 1, 3, 6])
         invoke.assert_called_once()
         command = invoke.call_args.args[0]
         self.assertNotIn('GH_TOKEN', invoke.call_args.kwargs['environment'])
@@ -67,7 +81,6 @@ class FreshCliTests(unittest.TestCase):
         self.assertIn('Derive and run appropriate local checks', prompt)
         self.assertIn('Report each check and its observed result', prompt)
         self.assertIn('stop for critical uncertainty', prompt)
-        self.assertEqual(code, 0, err)
         self.assertIn('"status": "agent_finished"', out)
         self.assertNotIn('APPROVE', out)
         self.assertEqual(self.source.marker.read_text(), 'x')
@@ -80,6 +93,15 @@ class FreshCliTests(unittest.TestCase):
         code, out, err = self.call(args+['1'], answer='', terminal=False)
         self.assertEqual(code, 0, err)
         self.assertIn('"verification": "agent_report"', out)
+
+    def test_chat_refuses_label_change_between_listing_and_review(self):
+        self.write_gh(open_issues=[issue(1, labels=[{'name': 'ready'}, {'name': 'high'}])])
+        args = self.args[:3]+['--from-chat', '--issue', '1', '--chat-model', 'invoking-chat-model']
+        with patch('automation.supervised_run._invoke') as invoke:
+            code, _, err = self.call(args, answer='', terminal=False)
+        self.assertEqual(code, 2, err)
+        self.assertIn('project or issue labels changed during selection', err)
+        invoke.assert_not_called()
 
     def test_chat_with_no_ranked_issue_stops_before_launch(self):
         code, out, err = self.call(

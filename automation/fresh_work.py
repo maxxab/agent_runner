@@ -189,9 +189,26 @@ def review(project, checks, issue, get, *, related_paths=(), model=None):
     executable,executable_identity=inputs._executable()
     environment=tuple((key,os.environ[key]) for key in inputs._ENVIRONMENT if key in os.environ)
     _capabilities(executable, dict(environment))
-    captured=Review(project,checks,context,issue,paths,remote,documents,unresolved,
-                    _history(project,context.base_revision),local,commands,limits,settings,identity,
-                    checks_digest,executable,executable_identity,environment)
+    captured = Review(
+        project=project,
+        checks_path=checks,
+        context=context,
+        issue_number=issue,
+        related_paths=paths,
+        remote_context=remote,
+        documents=documents,
+        unresolved_links=unresolved,
+        history=_history(project, context.base_revision),
+        local=local,
+        commands=commands,
+        limits=limits,
+        settings=settings,
+        checks_identity=identity,
+        checks_sha256=checks_digest,
+        codex_path=executable,
+        codex_identity=executable_identity,
+        environment=environment,
+    )
     if len(render(captured).encode('utf-8'))>1048576:
         raise ValueError('combined current evidence exceeds 1 MiB; narrow the issue/source context')
     # Remote reads and trusted executable probes can take time and may run code.
@@ -311,6 +328,72 @@ def execute(captured,get,*,output_fd,decisions='Owner confirmed current acceptan
                 settings=dict(model=captured.settings[0],effort=captured.settings[1]),cost='unavailable')
 
 
+def _select_issue(answer, rows, configuration, github_client):
+    if answer == 'priority':
+        selected = priority_candidate(configuration.repository, rows, configuration.priorities,
+                                      github_client().get)
+        if selected is None:
+            return None, 'no eligible issue with a configured priority'
+        terminal.display_json(dict(selection='priority', issue=selected['number'],
+                                   priority=selected['priority'], title=selected['title'],
+                                   execution_enabled=False))
+        return selected, None
+    if re.fullmatch('[1-9][0-9]{0,9}', answer):
+        number = int(answer)
+        for row in rows:
+            if row['number'] == number:
+                return row, None
+    return None, 'no current open issue selected'
+
+
+def _run_from_chat(captured, context, listed, model, github_client):
+    if captured.context != context or set(listed['labels']) != set(captured.remote_context['issue']['labels']):
+        raise ValueError('project or issue labels changed during selection; review current inputs')
+    terminal.display_json(dict(mode='chat-work', issue=captured.issue_number,
+                               base_revision=context.base_revision, model=model,
+                               verification='Codex derives and reports checks'))
+    report = execute(captured, github_client().get, output_fd=1,
+                     decisions='The owner requested routine work in chat. Proceed within the approved local scope.')
+    return report, {'agent_finished': 0, 'unknown': 3}.get(report['status'], 2)
+
+
+def _run_from_terminal(captured, github_client):
+    rendered = render(captured)
+    print(rendered, flush=True)
+    if captured.local['status']:
+        raise ValueError('execution requires a clean checkout; current changes displayed for review')
+    try:
+        decision = input('Identify any required unavailable links or unresolved acceptance decisions '
+                         '(enter NONE only when all needed instructions and prerequisite acceptance are established): ')
+    except EOFError:
+        decision = ''
+    if decision != 'NONE':
+        return dict(mode='stateless', status='blocked', reason='required instructions or acceptance unresolved'), 2
+    attestation = dict(
+        mode='owner-responsibility',
+        issue=captured.issue_number,
+        unresolved_links=captured.unresolved_links,
+        decisions='No listed unavailable link is required; current prerequisite acceptance is established.',
+        risk='Confirm you inspected any prior interrupted effects and excluded older/concurrent runners. '
+             'There is no saved attempt/replay guard. Confirm a scoped override of project rules requiring '
+             'workflow memory/checkpoints for this invocation. Higher-priority conflicts must stop the task.',
+    )
+    if not terminal.approve(json.dumps(attestation, ensure_ascii=True, sort_keys=True, indent=2)):
+        return dict(mode='stateless', status='declined'), 2
+    summary = dict(
+        mode='execute-selected-issue',
+        issue=captured.issue_number,
+        review=rendered,
+        owner_decisions=attestation,
+        risk='One ephemeral Codex invocation then fixed checks. Trusted programs may access credentials/network/files. '
+             'No containment, spending cap, provider retention or crash/replay guarantee. Output is terminal-only.',
+    )
+    if not terminal.approve(json.dumps(summary, ensure_ascii=True, sort_keys=True, indent=2)):
+        return dict(mode='stateless', status='declined'), 2
+    report = execute(captured, github_client().get, output_fd=1, decisions=json.dumps(attestation, ensure_ascii=True))
+    return report, {'completed': 0, 'unknown': 3}.get(report['status'], 2)
+
+
 def work(args):
     from_chat = getattr(args, 'from_chat', False)
     model = None
@@ -318,79 +401,38 @@ def work(args):
         model = inputs.validate_model(args.model if args.model is not None else args.chat_model)
     if not from_chat:
         terminal.require_terminal()
-    project=args.project.resolve(strict=True)
-    if not from_chat and not terminal.approve(json.dumps(dict(mode='fresh-review-opt-in',checkout=str(project),
+    project = args.project.resolve(strict=True)
+    if not from_chat and not terminal.approve(json.dumps(dict(mode='fresh-review-opt-in', checkout=str(project),
             risk='Git inspection can execute trusted repository filters. GitHub reads use your existing gh account. '
-                 'No saved workflow state is consulted. Older binaries do not share the live lock.'),ensure_ascii=True)):
-        return dict(mode='stateless',status='declined'),2
-    context=config.load_current_context(project,host_id=socket.gethostname())
-    inputs._remote(project,context.config.repository)
-    def github_client():
-        return GitHub(context.config.repository, env_file=args.github_env_file)
+                 'No saved workflow state is consulted. Older binaries do not share the live lock.'), ensure_ascii=True)):
+        return dict(mode='stateless', status='declined'), 2
+    context = config.load_current_context(project, host_id=socket.gethostname())
+    configuration = context.config
+    inputs._remote(project, configuration.repository)
 
-    with live_lock(context.config.repository):
-        client = github_client()
-        rows=list_issues(context.config.repository,client.get,context.config.priorities,context.config.labels)
-        terminal.display_json(dict(mode='fresh-issues', repository=context.config.repository,
+    def github_client():
+        return GitHub(configuration.repository, env_file=args.github_env_file)
+
+    with live_lock(configuration.repository):
+        rows = list_issues(configuration.repository, github_client().get,
+                           configuration.priorities, configuration.labels)
+        terminal.display_json(dict(mode='fresh-issues', repository=configuration.repository,
                                    base_revision=context.base_revision, issues=rows, selected=None,
                                    execution_enabled=False))
-        if args.command=='issues':
-            return dict(mode='fresh-issues',status='listed',selected=None,execution_enabled=False),0
+        if args.command == 'issues':
+            return dict(mode='fresh-issues', status='listed', selected=None, execution_enabled=False), 0
         if from_chat:
             answer = 'priority' if args.issue is None else str(args.issue)
         else:
             try:
-                answer=input('Select an issue number or type priority (blank cancels): ').strip()
+                answer = input('Select an issue number or type priority (blank cancels): ').strip()
             except EOFError:
-                answer=''
-        if answer == 'priority':
-            selected = priority_candidate(context.config.repository, rows, context.config.priorities,
-                                          github_client().get)
-            if selected is None:
-                return dict(mode='stateless', status='declined',
-                            reason='no eligible issue with a configured priority'), 2
-            issue_number = selected['number']
-            terminal.display_json(dict(selection='priority', issue=issue_number, priority=selected['priority'],
-                                       title=selected['title'], execution_enabled=False))
-        elif re.fullmatch('[1-9][0-9]{0,9}', answer) and int(answer) in {row['number'] for row in rows}:
-            issue_number = int(answer)
-        else:
-            return dict(mode='stateless',status='declined',reason='no current open issue selected'),2
-        get_issue = github_client().get
-        captured=review(project,args.checks,issue_number,get_issue,related_paths=args.related_path,model=model)
+                answer = ''
+        selected, reason = _select_issue(answer, rows, configuration, github_client)
+        if selected is None:
+            return dict(mode='stateless', status='declined', reason=reason), 2
+        captured = review(project, args.checks, selected['number'], github_client().get,
+                          related_paths=args.related_path, model=model)
         if from_chat:
-            listed = next(row for row in rows if row['number'] == issue_number)
-            if captured.context != context or set(listed['labels']) != set(captured.remote_context['issue']['labels']):
-                raise ValueError('project or issue labels changed during selection; review current inputs')
-            terminal.display_json(dict(mode='chat-work', issue=issue_number,
-                                       base_revision=context.base_revision, model=model,
-                                       verification='Codex derives and reports checks'))
-            report = execute(captured, github_client().get, output_fd=1,
-                             decisions='The owner requested routine work in chat. Proceed within the approved local scope.')
-            return report, {'agent_finished': 0, 'unknown': 3}.get(report['status'], 2)
-        print(render(captured),flush=True)
-        if captured.local['status']:
-            raise ValueError('execution requires a clean checkout; current changes displayed for review')
-        try:
-            decision=input('Identify any required unavailable links or unresolved acceptance decisions '
-                           '(enter NONE only when all needed instructions and prerequisite acceptance are established): ')
-        except EOFError:
-            decision=''
-        if decision!='NONE':
-            return dict(mode='stateless',status='blocked',reason='required instructions or acceptance unresolved'),2
-        attestation=dict(mode='owner-responsibility',issue=captured.issue_number,
-            unresolved_links=captured.unresolved_links,
-            decisions='No listed unavailable link is required; current prerequisite acceptance is established.',
-            risk='Confirm you inspected any prior interrupted effects and excluded older/concurrent runners. '
-                 'There is no saved attempt/replay guard. Confirm a scoped override of project rules requiring '
-                 'workflow memory/checkpoints for this invocation. Higher-priority conflicts must stop the task.')
-        if not terminal.approve(json.dumps(attestation,ensure_ascii=True,sort_keys=True,indent=2)):
-            return dict(mode='stateless',status='declined'),2
-        summary=dict(mode='execute-selected-issue',issue=captured.issue_number,
-            review=render(captured),owner_decisions=attestation,
-            risk='One ephemeral Codex invocation then fixed checks. Trusted programs may access credentials/network/files. '
-                 'No containment, spending cap, provider retention or crash/replay guarantee. Output is terminal-only.')
-        if not terminal.approve(json.dumps(summary,ensure_ascii=True,sort_keys=True,indent=2)):
-            return dict(mode='stateless',status='declined'),2
-        report=execute(captured,github_client().get,output_fd=1,decisions=json.dumps(attestation,ensure_ascii=True))
-        return report,0 if report['status']=='completed' else 3 if report['status']=='unknown' else 2
+            return _run_from_chat(captured, context, selected, model, github_client)
+        return _run_from_terminal(captured, github_client)
