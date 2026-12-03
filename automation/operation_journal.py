@@ -3,12 +3,13 @@
 The caller supplies a trusted dedicated SQLite connection. Caller identities,
 request hashes and evidence references are declarations, not authenticated proof.
 """
-import json
+from functools import partial
 import sqlite3
-import unicodedata
 
-from .contracts import digest, fields, integer, load_json, repository, version
-from .sqlite_support import initialize_empty_schema, schema_matches, transaction
+from .contracts import control_free_text, digest, integer, normalized_record, repository
+from .sqlite_support import (
+    decode_record, encode_record, initialize_empty_schema, schema_matches, transaction,
+)
 
 APPLICATION_ID = 0x44534F4A
 SCHEMA_VERSION = 1
@@ -32,32 +33,15 @@ RECEIPT_FIELDS = ('schema_version', 'receipt_id', 'request_id', 'kind', 'state',
                   'evidence_ref', 'evidence_sha256')
 
 
-def _text(value, maximum=128):
-    if (type(value) is not str or not value.strip() or len(value) > maximum or
-            any(unicodedata.category(ch) in ('Cc', 'Cs') for ch in value)):
-        raise ValueError('expected bounded control-free Unicode text')
-    return value
-
-
-def _canonical(value):
-    raw = json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'))
-    if len(raw.encode('utf-8')) > MAX_RECORD_BYTES:
-        raise ValueError('operation record exceeds canonical JSON byte limit')
-    return raw
-
-
-def _object(value, required):
-    if type(value) is not dict or any(type(k) is not str for k in value):
-        raise ValueError('expected a normalized object with string keys')
-    fields(value, required)
-    version(value['schema_version'])
+_canonical = partial(encode_record, maximum=MAX_RECORD_BYTES, record='operation')
+_decode = partial(decode_record, maximum=MAX_RECORD_BYTES, record='operation', encode=_canonical)
 
 
 def _intent(value):
-    _object(value, INTENT_FIELDS)
+    normalized_record(value, INTENT_FIELDS)
     for key in ('request_id', 'run_id', 'delivery_attempt_id', 'action', 'caller_id'):
-        _text(value[key])
-    repository(_text(value['repository'], 4096))
+        control_free_text(value[key])
+    repository(control_free_text(value['repository'], 4096))
     integer(value['issue'], 2147483647)
     integer(value['ownership_version'], (1 << 63)-1)
     digest(value['request_sha256'])
@@ -66,14 +50,14 @@ def _intent(value):
 
 
 def _receipt(value):
-    _object(value, RECEIPT_FIELDS)
-    _text(value['receipt_id'])
-    _text(value['request_id'])
+    normalized_record(value, RECEIPT_FIELDS)
+    control_free_text(value['receipt_id'])
+    control_free_text(value['request_id'])
     if (type(value['kind']) is not str or value['kind'] not in ('start', 'result', 'reconciliation') or
             type(value['state']) is not str or value['state'] not in
             ('in_flight', 'confirmed', 'failed', 'unknown')):
         raise ValueError('unsupported receipt kind or state')
-    _text(value['evidence_ref'], 1024)
+    control_free_text(value['evidence_ref'], 1024)
     digest(value['evidence_sha256'])
     return _canonical(value)
 
@@ -90,15 +74,6 @@ def _transition(current, receipt):
     return target
 
 
-def _decode(raw):
-    if type(raw) is not str:
-        raise ValueError('operation record must contain canonical JSON text')
-    value = load_json(raw.encode('utf-8'), max_bytes=MAX_RECORD_BYTES)
-    if _canonical(value) != raw:
-        raise ValueError('operation record is not canonical JSON')
-    return value
-
-
 def _load(connection):
     if not schema_matches(connection, application_id=APPLICATION_ID,
                           schema_version=SCHEMA_VERSION, schema=SCHEMA):
@@ -106,7 +81,7 @@ def _load(connection):
     metadata = connection.execute('SELECT id,run_id FROM main.operation_metadata').fetchmany(2)
     if len(metadata) != 1 or metadata[0][0] != 1:
         raise ValueError('operation journal must contain exactly one run record')
-    run_id = _text(metadata[0][1])
+    run_id = control_free_text(metadata[0][1])
     rows = connection.execute(
         'SELECT sequence,request_id,logical_key,payload FROM main.operation_intents ORDER BY sequence'
     ).fetchmany(1001)
@@ -144,7 +119,7 @@ def _load(connection):
 
 def initialize(connection: sqlite3.Connection, run_id: str) -> None:
     """Initialize only an empty, unmarked dedicated database for one declared run."""
-    _text(run_id)
+    control_free_text(run_id)
     with transaction(connection, write=True):
         initialize_empty_schema(connection, TABLES, application_id=APPLICATION_ID,
                                 schema_version=SCHEMA_VERSION)

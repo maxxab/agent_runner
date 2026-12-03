@@ -1,10 +1,11 @@
 """Bounded hold/deadline observations, never execution or approval authority."""
-import json
+from functools import partial
 import sqlite3
-import unicodedata
 
-from .contracts import digest, fields, integer, load_json, repository, utc, version
-from .sqlite_support import initialize_empty_schema, schema_matches, transaction
+from .contracts import control_free_text, digest, integer, normalized_record, repository, utc
+from .sqlite_support import (
+    decode_record, encode_record, initialize_empty_schema, schema_matches, transaction,
+)
 
 APPLICATION_ID = 0x4453484A
 SCHEMA_VERSION = 1
@@ -23,52 +24,35 @@ EVENT_FIELDS = ('schema_version', 'event_id', 'hold_id', 'run_id', 'scope', 'rep
                 'issue', 'state', 'evidence_ref', 'evidence_sha256')
 
 
-def _text(value, maximum=128):
-    if (type(value) is not str or not value.strip() or len(value) > maximum or
-            any(unicodedata.category(ch) in ('Cc', 'Cs') for ch in value)):
-        raise ValueError('expected bounded control-free Unicode text')
-    return value
-
-
-def _canonical(value):
-    raw = json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'))
-    if len(raw.encode('utf-8')) > MAX_RECORD_BYTES:
-        raise ValueError('hold record exceeds canonical JSON byte limit')
-    return raw
-
-
-def _object(value, required):
-    if type(value) is not dict or any(type(key) is not str for key in value):
-        raise ValueError('expected a normalized object with string keys')
-    fields(value, required)
-    version(value['schema_version'])
+_canonical = partial(encode_record, maximum=MAX_RECORD_BYTES, record='hold')
+_decode = partial(decode_record, maximum=MAX_RECORD_BYTES, record='hold', encode=_canonical)
 
 
 def _run(value):
-    _object(value, RUN_FIELDS)
-    _text(value['run_id'])
-    start = utc(_text(value['started_at'], 64))
-    deadline = utc(_text(value['deadline_at'], 64))
+    normalized_record(value, RUN_FIELDS)
+    control_free_text(value['run_id'])
+    start = utc(control_free_text(value['started_at'], 64))
+    deadline = utc(control_free_text(value['deadline_at'], 64))
     if deadline <= start:
         raise ValueError('original run deadline must be later than its start')
     return _canonical(value)
 
 
 def _event(value):
-    _object(value, EVENT_FIELDS)
+    normalized_record(value, EVENT_FIELDS)
     for key in ('event_id', 'hold_id', 'run_id'):
-        _text(value[key])
+        control_free_text(value[key])
     if type(value['scope']) is not str or value['scope'] not in ('run', 'issue'):
         raise ValueError('unsupported hold scope')
     if value['scope'] == 'run':
         if value['repository'] is not None or value['issue'] is not None:
             raise ValueError('run-wide hold requires null repository and issue')
     else:
-        repository(_text(value['repository'], 4096))
+        repository(control_free_text(value['repository'], 4096))
         integer(value['issue'], 2147483647)
     if type(value['state']) is not str or value['state'] not in ('held', 'released'):
         raise ValueError('unsupported hold state')
-    _text(value['evidence_ref'], 1024)
+    control_free_text(value['evidence_ref'], 1024)
     digest(value['evidence_sha256'])
     return _canonical(value)
 
@@ -93,15 +77,6 @@ def _advance(holds, scopes, value):
             raise ValueError('release must match an existing active hold')
         current['state'] = 'released'
         current['release_event_id'] = value['event_id']
-
-
-def _decode(raw):
-    if type(raw) is not str:
-        raise ValueError('hold record must contain canonical JSON text')
-    value = load_json(raw.encode('utf-8'), max_bytes=MAX_RECORD_BYTES)
-    if _canonical(value) != raw:
-        raise ValueError('hold record is not canonical JSON')
-    return value
 
 
 def _load(connection):

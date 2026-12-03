@@ -5,18 +5,11 @@ Input order is receipt order, not established provider ordering.
 """
 import unicodedata
 
-from .contracts import digest, fields, string, version
+from .contracts import digest, normalized_record, string
 
 MAX_COUNTER = (1 << 63) - 1
 EVENT_FIELDS = ('schema_version', 'source', 'session_id', 'turn_id', 'event_id',
                 'mode', 'scope', 'metric', 'unit', 'value', 'evidence_ref', 'evidence_sha256')
-
-
-def _record(value, required):
-    if type(value) is not dict or any(type(key) is not str for key in value):
-        raise ValueError('expected a normalized object with string keys')
-    fields(value, required)
-    version(value['schema_version'])
 
 
 def _text(value, maximum):
@@ -43,7 +36,7 @@ def summarize_cumulative_usage(events: list[dict], expected_streams: list[dict])
     streams = {}
     sources = set()
     for item in expected_streams:
-        _record(item, ('schema_version', 'source', 'session_id'))
+        normalized_record(item, ('schema_version', 'source', 'session_id'))
         key = _identity(item)
         if key in streams:
             raise ValueError('duplicate expected stream')
@@ -54,7 +47,7 @@ def summarize_cumulative_usage(events: list[dict], expected_streams: list[dict])
 
     seen = {}
     for item in events:
-        _record(item, EVENT_FIELDS)
+        normalized_record(item, EVENT_FIELDS)
         key = _identity(item)
         if key not in streams:
             raise ValueError('event belongs to an undeclared stream')

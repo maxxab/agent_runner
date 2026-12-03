@@ -1,6 +1,29 @@
 """Shared SQLite connection, schema and transaction handling for source-only journals."""
 from contextlib import contextmanager
+import json
 import sqlite3
+
+from .contracts import load_json
+
+
+def canonical_json(value):
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'))
+
+
+def encode_record(value, *, maximum, record):
+    raw = canonical_json(value)
+    if len(raw.encode('utf-8')) > maximum:
+        raise ValueError(f'{record} record exceeds canonical JSON byte limit')
+    return raw
+
+
+def decode_record(raw, maximum, *, record, encode=canonical_json):
+    if type(raw) is not str:
+        raise ValueError(f'{record} record must contain canonical JSON text')
+    value = load_json(raw.encode('utf-8'), max_bytes=maximum)
+    if encode(value) != raw:
+        raise ValueError(f'{record} record is not canonical JSON')
+    return value
 
 
 def _connection(connection):

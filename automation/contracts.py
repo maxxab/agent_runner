@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import re
+import unicodedata
 
 
 def fields(value, required, optional=()):
@@ -18,6 +19,21 @@ def fields(value, required, optional=()):
 def version(value):
     if type(value) is not int or value != 1:
         raise ValueError("unsupported schema_version")
+
+
+def normalized_record(value, required):
+    if type(value) is not dict or any(type(key) is not str for key in value):
+        raise ValueError("expected a normalized object with string keys")
+    fields(value, required)
+    version(value["schema_version"])
+    return value
+
+
+def control_free_text(value, maximum=128):
+    if (type(value) is not str or not value.strip() or len(value) > maximum or
+            any(unicodedata.category(ch) in ("Cc", "Cs") for ch in value)):
+        raise ValueError("expected bounded control-free Unicode text")
+    return value
 
 
 def string(value):

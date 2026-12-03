@@ -3,12 +3,10 @@
 The caller owns a trusted dedicated connection and its private storage. No
 connection, file, runtime, transport or authority is created by this module.
 """
-import json
 import sqlite3
 
 from .accounting import summarize_cumulative_usage
-from .contracts import load_json
-from .sqlite_support import initialize_empty_schema, schema_matches
+from .sqlite_support import canonical_json, decode_record, initialize_empty_schema, schema_matches
 from .sqlite_support import transaction as _transaction
 
 APPLICATION_ID = 0x4453554A
@@ -26,19 +24,6 @@ SCHEMA = {
 }
 
 
-def _canonical(value):
-    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'))
-
-
-def _decode(raw, maximum):
-    if type(raw) is not str:
-        raise ValueError('journal record must contain canonical JSON text')
-    value = load_json(raw.encode('utf-8'), max_bytes=maximum)
-    if _canonical(value) != raw:
-        raise ValueError('journal record is not canonical JSON')
-    return value
-
-
 def _load(connection):
     if not schema_matches(connection, application_id=APPLICATION_ID,
                           schema_version=SCHEMA_VERSION, schema=SCHEMA):
@@ -46,7 +31,7 @@ def _load(connection):
     metadata = connection.execute('SELECT id,expected_streams FROM main.usage_metadata').fetchmany(2)
     if len(metadata) != 1 or metadata[0][0] != 1:
         raise ValueError('journal must contain exactly one expectation record')
-    expected = _decode(metadata[0][1], 4194304)
+    expected = decode_record(metadata[0][1], 4194304, record='journal')
     rows = connection.execute(
         'SELECT sequence,payload FROM main.usage_observations ORDER BY sequence').fetchmany(10001)
     if len(rows) > 10000:
@@ -55,7 +40,7 @@ def _load(connection):
     for number, (sequence, raw) in enumerate(rows, 1):
         if sequence != number:
             raise ValueError('journal observation sequence is incomplete')
-        events.append(_decode(raw, 32768))
+        events.append(decode_record(raw, 32768, record='journal'))
         payloads.append(raw)
     report = summarize_cumulative_usage(events, expected)
     return expected, events, payloads, report
@@ -65,7 +50,7 @@ def initialize(connection: sqlite3.Connection, expected_streams: list[dict]) -> 
     """Atomically initialize an empty dedicated DB; never alter an existing one."""
     summarize_cumulative_usage([], expected_streams)
     # Freeze validated input before caller-owned SQLite callbacks can change it.
-    raw = _canonical(expected_streams)
+    raw = canonical_json(expected_streams)
     with _transaction(connection, write=True):
         initialize_empty_schema(connection, TABLES, application_id=APPLICATION_ID,
                                 schema_version=SCHEMA_VERSION)
@@ -81,7 +66,7 @@ def append(connection: sqlite3.Connection, events: list[dict]) -> None:
         summarize_cumulative_usage(events, expected)
         known, additions = set(payloads), []
         for record in events:
-            raw = _canonical(record)
+            raw = canonical_json(record)
             if raw not in known:
                 known.add(raw)
                 additions.append(raw)

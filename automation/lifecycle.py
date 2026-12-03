@@ -3,9 +3,7 @@
 Supplied inventory, identities, evidence and chronology are unverified. Even a
 complete synthetic proof keeps every allocation occupied and all actions denied.
 """
-import unicodedata
-
-from .contracts import digest, fields, integer, version
+from .contracts import control_free_text, digest, integer, normalized_record
 
 RUN_FIELDS = ('schema_version', 'run_id')
 ALLOCATION_FIELDS = ('schema_version', 'run_id', 'allocation_id', 'generation',
@@ -18,40 +16,25 @@ KINDS = ('fence', 'process_exit', 'container_delete', 'reload', 'stop_requested'
 OUTCOMES = ('succeeded', 'failed', 'unknown')
 
 
-def _object(value, required):
-    if type(value) is not dict or any(type(key) is not str for key in value):
-        raise ValueError('expected a normalized object with string keys')
-    fields(value, required)
-    version(value['schema_version'])
-    return dict(value)
-
-
-def _text(value, maximum=128):
-    if (type(value) is not str or not value.strip() or len(value) > maximum or
-            any(unicodedata.category(char) in ('Cc', 'Cs') for char in value)):
-        raise ValueError('expected bounded control-free Unicode text')
-    return value
-
-
 def _list(value, maximum, minimum=0):
     if type(value) is not list or not minimum <= len(value) <= maximum:
         raise ValueError('expected a bounded normalized list')
 
 
 def _inventory(run, allocations):
-    run = _object(run, RUN_FIELDS)
-    run_id = _text(run['run_id'])
+    run = normalized_record(run, RUN_FIELDS).copy()
+    run_id = control_free_text(run['run_id'])
     _list(allocations, 1000, 1)
     inventory, containers, processes = {}, set(), set()
     for original in allocations:
-        item = _object(original, ALLOCATION_FIELDS)
-        if _text(item['run_id']) != run_id:
+        item = normalized_record(original, ALLOCATION_FIELDS).copy()
+        if control_free_text(item['run_id']) != run_id:
             raise ValueError('allocation belongs to another run')
-        identity = _text(item['allocation_id'])
+        identity = control_free_text(item['allocation_id'])
         integer(item['generation'], 2147483647)
-        container = _text(item['container_id'])
+        container = control_free_text(item['container_id'])
         _list(item['process_ids'], 1000, 1)
-        process_ids = tuple(_text(value) for value in item['process_ids'])
+        process_ids = tuple(control_free_text(value) for value in item['process_ids'])
         process_set = set(process_ids)
         if (identity in inventory or container in containers or
                 len(process_set) != len(process_ids) or processes & process_set):
@@ -69,21 +52,21 @@ def _observations(run_id, inventory, observations):
     _list(observations, 10000)
     seen, records = {}, []
     for original in observations:
-        item = _object(original, OBSERVATION_FIELDS)
-        identity = _text(item['event_id'])
-        if _text(item['run_id']) != run_id:
+        item = normalized_record(original, OBSERVATION_FIELDS).copy()
+        identity = control_free_text(item['event_id'])
+        if control_free_text(item['run_id']) != run_id:
             raise ValueError('observation belongs to another run')
-        allocation_id = _text(item['allocation_id'])
+        allocation_id = control_free_text(item['allocation_id'])
         integer(item['generation'], 2147483647)
         if allocation_id not in inventory:
             raise ValueError('observation belongs to an undeclared allocation')
         allocation, process_ids = inventory[allocation_id]
         if item['generation'] != allocation['generation']:
             raise ValueError('observation belongs to another allocation generation')
-        kind, outcome = _text(item['kind']), _text(item['outcome'])
+        kind, outcome = control_free_text(item['kind']), control_free_text(item['outcome'])
         if kind not in KINDS or outcome not in OUTCOMES:
             raise ValueError('unsupported lifecycle kind or outcome')
-        resource = _text(item['resource_id'])
+        resource = control_free_text(item['resource_id'])
         if kind == 'process_exit':
             matches = resource in process_ids
         elif kind == 'container_delete':
@@ -92,8 +75,8 @@ def _observations(run_id, inventory, observations):
             matches = resource == allocation_id
         if not matches:
             raise ValueError('observation does not match its exact declared resource')
-        _text(item['evidence_ref'], 1024)
-        digest(_text(item['evidence_sha256'], 64))
+        control_free_text(item['evidence_ref'], 1024)
+        digest(control_free_text(item['evidence_sha256'], 64))
         if identity in seen:
             if seen[identity] != item:
                 raise ValueError('lifecycle event identity changed')
