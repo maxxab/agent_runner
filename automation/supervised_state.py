@@ -258,6 +258,16 @@ class ProjectState:
         if self._state_fd < 0 or self._lock_fd < 0 or os.getpid() != self._owner:
             raise ValueError("project state lock is not held by this process")
 
+    def _open_attempt_history(self) -> int:
+        """Open the private attempt history and transfer the descriptor to the caller."""
+        history = os.open("attempts", _DIRECTORY_FLAGS, dir_fd=self._state_fd)
+        try:
+            _directory(history, private=True)
+        except BaseException:
+            os.close(history)
+            raise
+        return history
+
     def begin(self, captured: CapturedRun) -> str:
         self._live()
         if not isinstance(captured, CapturedRun) or captured.context != self.context or captured.project != self.project:
@@ -295,8 +305,7 @@ class ProjectState:
             raise ValueError("invalid attempt log role")
         history = fd = -1
         try:
-            history = os.open("attempts", _DIRECTORY_FLAGS, dir_fd=self._state_fd)
-            _directory(history, private=True)
+            history = self._open_attempt_history()
             name = attempt_id + "." + role + ".log"
             fd = os.open(name, _WRITE_FLAGS, 0o600, dir_fd=history)
             _file(fd)
@@ -340,9 +349,8 @@ class ProjectState:
         suffix = ".reconciliation-" + secrets.token_hex(16) if reconciliation else ""
         name = attempt + suffix + ".json"
         try:
-            history = os.open("attempts", _DIRECTORY_FLAGS, dir_fd=self._state_fd)
+            history = self._open_attempt_history()
             try:
-                _directory(history, private=True)
                 record = {"schema_version": 1, "attempt": pending, "result": result}
                 _write_new(history, name, record)
             finally:
@@ -359,9 +367,8 @@ class ProjectState:
                 raise ValueError("invalid reconciliation record name")
         else:
             record_name = pending["attempt_id"] + ".json"
-        history = os.open("attempts", _DIRECTORY_FLAGS, dir_fd=self._state_fd)
+        history = self._open_attempt_history()
         try:
-            _directory(history, private=True)
             terminal = _read(history, record_name)
         finally:
             os.close(history)
@@ -507,9 +514,8 @@ class ProjectState:
             raise ValueError("invalid attempt identifier")
         if _exists(self._state_fd, "pending-" + attempt_id + ".tmp"):
             name, content_hash, identity, raw = self._preparation(attempt_id)
-            history = os.open("attempts", _DIRECTORY_FLAGS, dir_fd=self._state_fd)
+            history = self._open_attempt_history()
             try:
-                _directory(history, private=True)
                 unique = secrets.token_hex(16)
                 _write_bytes_new(history, attempt_id + ".preparation-" + unique + ".record", raw)
                 _write_new(history, attempt_id + ".preparation-reconciliation-" + unique + ".json",

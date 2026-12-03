@@ -1,5 +1,6 @@
 """Supervised state is tested only inside an isolated temporary account home."""
 from dataclasses import replace
+import errno
 import importlib
 import json
 import os
@@ -186,6 +187,25 @@ class SupervisedStateTests(unittest.TestCase):
             self.fail("tracked diff needs a private attempt log")
         os.close(diff_fd)
         self.assertEqual(Path(diff_path).stat().st_mode & 0o777, 0o600)
+
+    def test_rejected_attempt_history_closes_directory_descriptor(self):
+        self.initialize()
+        state = self.open_state()
+        attempt = state.begin(self.captured)
+        history = next(self.state_root().glob("*.state/attempts"))
+        history.chmod(0o755)
+        module = self.module()
+
+        with patch.object(module, "_directory", wraps=module._directory) as validate:
+            with self.assertRaisesRegex(ValueError, "unsafe supervised state directory"):
+                state.open_log(attempt, "codex")
+
+        validate.assert_called_once()
+        descriptor = validate.call_args.args[0]
+        with self.assertRaises(OSError) as failure:
+            os.fstat(descriptor)
+        self.assertEqual(failure.exception.errno, errno.EBADF)
+        self.assertEqual(list(history.iterdir()), [])
 
     def test_malformed_unresolved_cannot_be_finished_or_discarded(self):
         self.initialize()
