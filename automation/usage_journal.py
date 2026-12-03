@@ -8,6 +8,7 @@ import sqlite3
 
 from .accounting import summarize_cumulative_usage
 from .contracts import load_json
+from .sqlite_support import initialize_empty_schema, schema_matches
 from .sqlite_support import transaction as _transaction
 
 APPLICATION_ID = 0x4453554A
@@ -29,16 +30,6 @@ def _canonical(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'))
 
 
-
-def _objects(connection):
-    return set(connection.execute('SELECT type,name,tbl_name,sql FROM main.sqlite_schema'))
-
-
-def _markers(connection):
-    return (connection.execute('PRAGMA main.application_id').fetchone()[0],
-            connection.execute('PRAGMA main.user_version').fetchone()[0])
-
-
 def _decode(raw, maximum):
     if type(raw) is not str:
         raise ValueError('journal record must contain canonical JSON text')
@@ -49,7 +40,8 @@ def _decode(raw, maximum):
 
 
 def _load(connection):
-    if _markers(connection) != (APPLICATION_ID, SCHEMA_VERSION) or _objects(connection) != SCHEMA:
+    if not schema_matches(connection, application_id=APPLICATION_ID,
+                          schema_version=SCHEMA_VERSION, schema=SCHEMA):
         raise ValueError('unsupported journal identity, version or schema')
     metadata = connection.execute('SELECT id,expected_streams FROM main.usage_metadata').fetchmany(2)
     if len(metadata) != 1 or metadata[0][0] != 1:
@@ -75,12 +67,8 @@ def initialize(connection: sqlite3.Connection, expected_streams: list[dict]) -> 
     # Freeze validated input before caller-owned SQLite callbacks can change it.
     raw = _canonical(expected_streams)
     with _transaction(connection, write=True):
-        if _objects(connection) or _markers(connection) != (0, 0):
-            raise ValueError('initialization requires an empty unmarked dedicated database')
-        for statement in TABLES:
-            connection.execute(statement.replace('CREATE TABLE ', 'CREATE TABLE main.', 1))
-        connection.execute(f'PRAGMA main.application_id = {APPLICATION_ID}')
-        connection.execute(f'PRAGMA main.user_version = {SCHEMA_VERSION}')
+        initialize_empty_schema(connection, TABLES, application_id=APPLICATION_ID,
+                                schema_version=SCHEMA_VERSION)
         connection.execute('INSERT INTO main.usage_metadata(id,expected_streams) VALUES (1,?)',
                            (raw,))
 

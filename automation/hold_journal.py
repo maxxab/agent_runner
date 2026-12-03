@@ -4,7 +4,7 @@ import sqlite3
 import unicodedata
 
 from .contracts import digest, fields, integer, load_json, repository, utc, version
-from .sqlite_support import transaction
+from .sqlite_support import initialize_empty_schema, schema_matches, transaction
 
 APPLICATION_ID = 0x4453484A
 SCHEMA_VERSION = 1
@@ -104,17 +104,9 @@ def _decode(raw):
     return value
 
 
-def _objects(connection):
-    return set(connection.execute('SELECT type,name,tbl_name,sql FROM main.sqlite_schema'))
-
-
-def _markers(connection):
-    return (connection.execute('PRAGMA main.application_id').fetchone()[0],
-            connection.execute('PRAGMA main.user_version').fetchone()[0])
-
-
 def _load(connection):
-    if _markers(connection) != (APPLICATION_ID, SCHEMA_VERSION) or _objects(connection) != SCHEMA:
+    if not schema_matches(connection, application_id=APPLICATION_ID,
+                          schema_version=SCHEMA_VERSION, schema=SCHEMA):
         raise ValueError('unsupported hold journal identity, version or schema')
     metadata = connection.execute('SELECT id,payload FROM main.hold_metadata').fetchmany(2)
     if len(metadata) != 1 or metadata[0][0] != 1:
@@ -143,12 +135,8 @@ def initialize(connection: sqlite3.Connection, run: dict) -> None:
     run = run.copy() if type(run) is dict else run
     raw = _run(run)
     with transaction(connection, write=True):
-        if _objects(connection) or _markers(connection) != (0, 0):
-            raise ValueError('initialization requires an empty unmarked dedicated database')
-        for sql in TABLES:
-            connection.execute(sql.replace('CREATE TABLE ', 'CREATE TABLE main.', 1))
-        connection.execute(f'PRAGMA main.application_id = {APPLICATION_ID}')
-        connection.execute(f'PRAGMA main.user_version = {SCHEMA_VERSION}')
+        initialize_empty_schema(connection, TABLES, application_id=APPLICATION_ID,
+                                schema_version=SCHEMA_VERSION)
         connection.execute('INSERT INTO main.hold_metadata(id,payload) VALUES (1,?)', (raw,))
 
 

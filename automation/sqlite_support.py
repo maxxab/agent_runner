@@ -1,4 +1,4 @@
-"""Shared trusted-connection and transaction boundary for source-only journals."""
+"""Shared SQLite connection, schema and transaction handling for source-only journals."""
 from contextlib import contextmanager
 import sqlite3
 
@@ -20,6 +20,31 @@ def _connection(connection):
     sync = connection.execute('PRAGMA main.synchronous').fetchone()[0]
     if mode not in ('delete', 'truncate', 'persist', 'wal', 'memory') or sync not in (2, 3):
         raise ValueError('journal requires rollback support and FULL or EXTRA synchronization')
+
+
+def _schema_objects(connection):
+    return set(connection.execute('SELECT type,name,tbl_name,sql FROM main.sqlite_schema'))
+
+
+def _schema_markers(connection):
+    return (connection.execute('PRAGMA main.application_id').fetchone()[0],
+            connection.execute('PRAGMA main.user_version').fetchone()[0])
+
+
+def schema_matches(connection, *, application_id, schema_version, schema):
+    """Check the markers and exact schema inside the journal transaction."""
+    return (_schema_markers(connection) == (application_id, schema_version) and
+            _schema_objects(connection) == schema)
+
+
+def initialize_empty_schema(connection, tables, *, application_id, schema_version):
+    """Create the schema and markers inside the journal's write transaction."""
+    if _schema_objects(connection) or _schema_markers(connection) != (0, 0):
+        raise ValueError('initialization requires an empty unmarked dedicated database')
+    for statement in tables:
+        connection.execute(statement.replace('CREATE TABLE ', 'CREATE TABLE main.', 1))
+    connection.execute(f'PRAGMA main.application_id = {application_id}')
+    connection.execute(f'PRAGMA main.user_version = {schema_version}')
 
 
 @contextmanager
