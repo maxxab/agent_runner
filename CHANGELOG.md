@@ -41,6 +41,9 @@
 - **store:** extract workspace release and binding operations ([5c972b447f1a](https://github.com/maxxab/agent_runner/commit/5c972b447f1a3f75b784b3d1e03c600528e22b9e))
 - **native:** share preparer owner checks ([c3525625ccab](https://github.com/maxxab/agent_runner/commit/c3525625ccab2eced57125407021d3df7acacb85))
 - **tools:** separate package and preflight verification ([d5b8dab4d57c](https://github.com/maxxab/agent_runner/commit/d5b8dab4d57c43a7a4901f49b0e5577fe8a77640))
+- **git:** share controlled read command setup ([e18ee7644191](https://github.com/maxxab/agent_runner/commit/e18ee76441916706a74aed1568a2d4d28590b580))
+- **journals:** share normalized record and JSON handling ([d7c6091f0b60](https://github.com/maxxab/agent_runner/commit/d7c6091f0b60987c95d0aa827d5090855054b34c))
+- **native:** reuse preparer transitions and cleanup ([cc67b35ff04e](https://github.com/maxxab/agent_runner/commit/cc67b35ff04e184ba7ec517ccb907fd85af5d620))
 
 ### Documentation
 
