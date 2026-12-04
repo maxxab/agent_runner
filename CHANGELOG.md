@@ -17,6 +17,7 @@
 - **native:** preserve fenced admission verification progress ([9815ba581902](https://github.com/maxxab/agent_runner/commit/9815ba581902dc8848845385d2a0de9e7c0d0118))
 - **runner:** add explicit supervised single-task release ([a7c507731c2e](https://github.com/maxxab/agent_runner/commit/a7c507731c2e9fd5a6e528304c85bd128846c1b2))
 - **runner:** add stateless owner-selected issue work ([3833f0f82201](https://github.com/maxxab/agent_runner/commit/3833f0f8220116001ec7a4b5e9a56e28673177e6))
+- **setup:** install standalone runner and Codex skill ([ef26879a2f12](https://github.com/maxxab/agent_runner/commit/ef26879a2f120e4d286a11759e866a5e883d878e))
 
 ### Bug Fixes
 
