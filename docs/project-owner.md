@@ -78,15 +78,10 @@ from the parent chat. The runner's GitHub adapter uses read-only requests.
 
 ## Install and configure the selected project
 
-Owner chats first read the canonical agent-runner skill and POLICY.md under
-`/home/faris/development-standards`. Use an opted-in trusted project on Linux
-or WSL2 with Python 3.12 or newer, Git, `uv`, and `gh`. Live
-work also needs a locally available `codex` CLI that supports ephemeral mode
-and the required memory controls. See the authentication options below.
-Inspect an existing `.agent-runner/venv` before reuse; preserve foreign files.
-Use the project-local installation commands below. Installation leaves the runner
-idle.
-Fresh work uses the committed configuration directly.
+Use an opted-in trusted Git project on Linux or WSL2 with Python 3.12 or newer,
+Git and uv. Live work also needs `gh` and a `codex` CLI that supports ephemeral
+mode and the required memory controls. Setup leaves the runner idle. Fresh
+work uses the committed configuration directly.
 
 Review and commit `.agent-runner/automation.json` with the existing schema and
 its declared instruction documents. Repository and host must match this project;
@@ -96,45 +91,48 @@ issue approvals and accepted_dependencies are not loaded by issues/work.
 
 ### GitHub authentication
 
-An already supplied `GH_TOKEN` or `GITHUB_TOKEN` takes precedence. Otherwise
-the runner checks `~/development-standards/.env.local`, which is
-`/home/faris/development-standards/.env.local` on the maintained Ubuntu host.
-It reads only a literal `GH_TOKEN` assignment and passes it to the GitHub CLI
-process. Codex capability checks and task execution use the same restricted
-environment and receive neither token.
-
-For a different owner-provided file, add `--github-env-file PATH` to
-`issues` and `work`. This option overrides inherited tokens. If the shared file
-has no token, an existing Ubuntu `gh` sign-in can be used. If authentication is
-unavailable or rejected, provide the environment-file path or sign in with:
+Use an existing `GH_TOKEN` or `GITHUB_TOKEN`, or sign in to GitHub CLI:
 
 ```sh
 gh auth login --hostname github.com --web --skip-ssh-key
 ```
+
+To supply a file containing a literal `GH_TOKEN` assignment, add
+`--github-env-file PATH` to both `issues` and `work`. This overrides inherited
+tokens. Codex capability checks and task execution receive neither token.
+Existing hosts may also have the legacy shared environment-file fallback.
 
 Keep token values out of chat, command arguments and project files. GitHub
 failures and incomplete evidence have no cached fallback.
 
 ### Install in the project environment
 
-Set `PROJECT` to the absolute Git root of the opted-in consumer. Inspect
-`.agent-runner/venv` before reusing it and preserve any foreign environment.
-Add `.agent-runner/venv/`, `.agent-runner/logs/`, and `.agent-runner/state/` to
-the project's Git ignore rules. Create the venv with `python3 -m venv` only
-if it is absent, using Python 3.12 or newer.
+Set `PROJECT` to the absolute Git root and `RELEASE` to a reviewed published
+version with setup support. The published `0.1.0rc7` predates setup.
+Add `.agent-runner/venv/`, `.agent-runner/logs/` and `.agent-runner/state/`
+to the project's Git ignore rules before staging runner configuration.
 
 ```sh
-python3 -m venv "$PROJECT/.agent-runner/venv"
-uv pip install --python "$PROJECT/.agent-runner/venv/bin/python" 'maxxab-agent-runner==0.1.0rc7'
-"$PROJECT/.agent-runner/venv/bin/python" -I -c 'import automation; print(automation.__file__)'
-"$PROJECT/.agent-runner/venv/bin/agent-runner" --help
+uvx --from "maxxab-agent-runner==$RELEASE" agent-runner setup --project "$PROJECT"
 ```
 
-The import must resolve under the project venv. On repeat installs, reuse the
-identified project venv and install the same pinned version. If pip bootstrap is
-unavailable, create the absent environment with `uv venv --python /usr/bin/python3`.
-For an offline install, pass the absolute path of the reviewed wheel to
-`uv pip install` in place of the PyPI requirement.
+Setup creates or reuses `$PROJECT/.agent-runner/venv`, verifies the installed
+release and registers the bundled skill at `~/.agents/skills/agent-runner/SKILL.md`.
+It preserves an identical copy and reports a conflict if it finds different
+content or a symlink. The user copy survives removal of a project venv or the uvx
+cache. Open a fresh Codex session to discover the skill.
+
+For offline verification, set `WHEEL` to the absolute path of a reviewed local
+wheel and use it for both the bootstrap and the project install:
+
+```sh
+uvx --offline --from "$WHEEL" agent-runner setup --project "$PROJECT" --wheel "$WHEEL"
+```
+
+Plain pip installation remains available. Create the project venv if absent,
+then install the selected release with `uv pip install --python
+"$PROJECT/.agent-runner/venv/bin/python" "maxxab-agent-runner==$RELEASE"`.
+This installs the CLI. Use setup to register the user skill.
 
 ### Committed configuration and optional supervised checks
 

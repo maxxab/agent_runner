@@ -20,17 +20,16 @@ different model. One ephemeral Codex child does the local work and runs relevant
 checks. The parent chat verifies the result, commits accepted work locally when
 required checks pass, and posts the issue follow-up within your permissions.
 
-Install the [PyPI release candidate](https://pypi.org/project/maxxab-agent-runner/0.1.0rc7/)
-in the opted-in project's existing `.agent-runner/venv`:
+On Linux or WSL2 with Git, Python 3.12 or newer and uv, select a reviewed
+published release that supports setup and run this from the Git root:
 
 ```sh
-uv pip install --python "$PROJECT/.agent-runner/venv/bin/python" 'maxxab-agent-runner==0.1.0rc7'
+uvx --from "maxxab-agent-runner==$RELEASE" agent-runner setup --project .
 ```
 
-The **0.1.0rc7** candidate adds automatic GitHub credential discovery.
-The 0.1.0rc4 chat workflow passed the live User Admin trial.
-See the [owner guide](docs/project-owner.md) and [release evidence](docs/releases/2026-12-01-owner-selected-stateless-source.md).
-Automatic service startup and the original hardened runtime remain unavailable.
+The source candidate **0.1.0rc8** adds setup. The published **0.1.0rc7**
+predates it. The [owner guide](docs/project-owner.md) covers reviewed local
+wheels, plain pip installation and GitHub authentication.
 
 Use the [verification walkthrough](docs/supervised-test-walkthrough.md) to
 check either the chat-started or optional terminal-supervised workflow.
@@ -48,16 +47,13 @@ advisory reports. Python >=3.12 and Git are required; ordinary Python runtime
 dependencies are empty. Existing `automation` and `tools` import names and flat
 native-source paths are retained for compatibility with reviewed source contracts.
 
-Project owner chats must read the single canonical
-[agent-runner skill](/home/faris/development-standards/skills/agent-runner/SKILL.md),
-then follow [project-owner installation and recovery](docs/project-owner.md).
-Shared policy/skills stay in development-standards; there is no runtime import from
-that checkout and no copied skill in this repository. Other hosts must establish
-the canonical shared skill checkout/discovery path before using that workflow.
+Setup installs the packaged [agent-runner skill](automation/skills/agent-runner/SKILL.md)
+under `~/.agents/skills/`. A fresh Codex session can invoke it as `$agent-runner`.
+The installed runner and skill work without either source checkout.
 
 Build/check from this checkout with `uv build` and
 `python3 -m unittest discover -s tests -v`. Then run
-`python3 scripts/check_installation.py dist/maxxab_agent_runner-0.1.0rc7-py3-none-any.whl`.
+`python3 scripts/check_installation.py dist/maxxab_agent_runner-0.1.0rc8-py3-none-any.whl`.
 That check uses uv to install into separate disposable consumer environments and
 builds packaged native artifacts without running them. GCC 13 on Linux x86_64 is
 the checked native target; the installed package does not auto-build/activate them.

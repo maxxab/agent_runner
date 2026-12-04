@@ -28,6 +28,7 @@ def check_archive(wheel):
         assert 'automation/control_runtime_root_entry.py' in names
         assert 'automation/fresh_github.py' in names and 'automation/fresh_work.py' in names
         assert 'tools/runner_idle_notifications.py' in names
+        assert 'automation/skills/agent-runner/SKILL.md' in names
         licenses = {name.split('/licenses/', 1)[1] for name in names if '.dist-info/licenses/' in name}
         assert licenses == {'LICENSE', 'NOTICE.md', 'automation/native/libmd/COPYING'}, licenses
         native = [n for n in names if n.startswith('automation/native/')]
@@ -203,6 +204,55 @@ def build_native(run, root, python):
     run([compiler,'-std=c11','-Wall','-Wextra','-Werror','-O2',installed/'runtime_guardian.c','-o',root/'guardian'])
 
 
+def check_setup(run, root, uv, wheel, env, version):
+    home = root / 'setup-home'
+    home.mkdir()
+    cache = home / 'uv-cache'
+    no_work = root / 'no-work'
+    no_work.mkdir()
+    marker = no_work / 'unexpected-call'
+    for name in ('codex', 'gh'):
+        executable = no_work / name
+        executable.write_text(f'#!/bin/sh\ntouch "{marker}"\nexit 1\n')
+        executable.chmod(0o700)
+    setup_env = dict(env, HOME=str(home), UV_CACHE_DIR=str(cache),
+                     PATH=str(no_work) + os.pathsep + env['PATH'])
+    command = [uv, '--no-config', '--no-managed-python', '--offline', 'tool', 'run',
+               '--python', sys.executable, '--from', wheel, 'agent-runner', 'setup',
+               '--project', '.', '--wheel', wheel]
+    skill = home / '.agents/skills/agent-runner/SKILL.md'
+    with zipfile.ZipFile(wheel) as archive:
+        bundled = archive.read('automation/skills/agent-runner/SKILL.md')
+    environments = []
+    for index in range(2):
+        project = root / f'standalone{index}'
+        project.mkdir()
+        run(['git', 'init', '-q'], cwd=project, environment=setup_env)
+        before = run(['git', 'status', '--porcelain', '--untracked-files=no'],
+                     cwd=project, environment=setup_env)
+        output = run(command, cwd=project, environment=setup_env)
+        environment = project / '.agent-runner/venv'
+        environments.append(environment)
+        assert str(environment / 'bin/agent-runner') in output and str(skill) in output
+        assert set((project / '.agent-runner').iterdir()) == {environment}
+        assert run(['git', 'status', '--porcelain', '--untracked-files=no'],
+                   cwd=project, environment=setup_env) == before
+        installed = run([environment / 'bin/python', '-I', '-c',
+                         'from importlib.metadata import version; '
+                         'print(version("maxxab-agent-runner"))'], environment=setup_env)
+        assert installed.strip() == version
+        assert skill.read_bytes() == bundled and not skill.is_symlink()
+        if index == 0:
+            skill_identity = skill.stat().st_ino
+            run(command, cwd=project, environment=setup_env)
+        assert skill.stat().st_ino == skill_identity
+    shutil.rmtree(environments[0])
+    shutil.rmtree(cache)
+    assert skill.stat().st_ino == skill_identity and skill.read_bytes() == bundled
+    run([environments[1] / 'bin/agent-runner', '--help'], environment=setup_env)
+    assert not marker.exists() and not (home / 'development-standards').exists()
+
+
 def check_consumers(root, uv, wheel, distribution, version):
     env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTHON', 'RUNNER_'))}
     env.update(GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
@@ -214,6 +264,7 @@ def check_consumers(root, uv, wheel, distribution, version):
             raise AssertionError((argv, result.returncode, result.stdout, result.stderr))
         return result.stdout
 
+    check_setup(run, root, uv, wheel, env, version)
     first, second = (
         check_consumer(run, root, env, uv, wheel, distribution, version, index)
         for index in (1, 2)
@@ -245,7 +296,8 @@ def main():
         check_consumers(Path(temporary), uv, wheel, distribution, version)
     print(json.dumps(dict(status='PASS',wheel_sha256=hashlib.sha256(wheel.read_bytes()).hexdigest(),
                           consumers=2,native_builds=3,native_executed=False,
-                          coverage=['isolated installed imports/resources','repeat install','invalid committed configuration and enrollment',
+                          coverage=['standalone setup and durable user skill in two disposable Git roots',
+                                    'isolated installed imports/resources','repeat install','invalid committed configuration and enrollment',
                                     'installed chat listing, credential isolation, model forwarding and fake child verification',
                                     'terminal noninteractive refusal and retired init refusal',
                                     'cross-project enrollment rejection','unsupported startup and advisory recovery',

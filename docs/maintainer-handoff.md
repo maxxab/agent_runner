@@ -32,7 +32,7 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
 | Repository | `/home/faris/agent_runner`, [maxxab/agent_runner](https://github.com/maxxab/agent_runner) |
 | Branch | Existing `main`; no branches, worktrees or force pushes under current project rules |
 | Baseline before the stateless changes | Local HEAD and remote `main` both observed at `65d5f7813a415168e580d4e53f3f220aa3e16c8c` on 1 December |
-| Package | `maxxab-agent-runner`, stateless release candidate `0.1.0rc7` |
+| Package | `maxxab-agent-runner`, published candidate `0.1.0rc7`; source setup candidate `0.1.0rc8` |
 | Historical release | Stateful supervised v0.1: one approved task, foreground operator, ordered checks, result report and manual review |
 | Autonomous release | Deferred to v0.2; original G1–G6 work and five operational gates remain open |
 | Current workflow | Fresh, stateless owner-selected work. See the source verification record above. |
@@ -41,7 +41,7 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
 
 1. [Project rules](../AGENTS.md), canonical
    [POLICY.md](/home/faris/development-standards/POLICY.md), and the single canonical
-   [agent-runner skill](/home/faris/development-standards/skills/agent-runner/SKILL.md).
+   [agent-runner skill](../automation/skills/agent-runner/SKILL.md).
 2. [Owner guide](project-owner.md): installation, configuration, opt-in, execution
    and recovery. [Test walkthrough](supervised-test-walkthrough.md): simple examples
    and how an operator decides whether a task succeeded.
@@ -57,9 +57,10 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
    The [extraction handoff](handoffs/2026-11-19-extraction.md) explains provenance;
    its early status and next actions are historical.
 
-Shared policy and skills live in `/home/faris/development-standards`; they are
-not runtime Python dependencies. On another host, locate those canonical sources
-before assuming the local paths or environment apply.
+The shared development policy remains in development-standards. The runner
+package now owns the agent-runner skill source and installs it for consumers
+with `setup`. The parent owns migration of the former shared catalog and
+discovery link after packaged setup is verified.
 
 ## 3. Current command boundaries
 

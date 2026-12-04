@@ -1,10 +1,9 @@
 # Dedicated agent_runner project
 
-Before runner work, read the single canonical
-/home/faris/development-standards/skills/agent-runner/SKILL.md and canonical POLICY.md.
-Use existing main; no branches/worktrees/force push. Runner migration stops before
-feature implementation. Follow docs/handoffs/2026-11-19-extraction.md for current
-ownership/evidence and unfinished release gates. No automatic live activation.
+Before runner work, read automation/skills/agent-runner/SKILL.md and canonical POLICY.md.
+Use existing main; no branches/worktrees/force push. Start with
+docs/maintainer-handoff.md for current guidance and the extraction handoff for
+migration provenance and unfinished release gates. No automatic live activation.
 Project-owner workflows require explicit per-project opt-in; do not share state or
 enrollment across projects. Runtime stores, consumed records and evidence stay at
 protected external paths, never in Git. Preserve unrelated edits.

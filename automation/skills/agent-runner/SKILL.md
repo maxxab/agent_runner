@@ -1,0 +1,169 @@
+---
+name: agent-runner
+description: Use when a project owner asks to install, configure, inspect, update, uninstall or recover the dedicated agent_runner package, resume issue work in an opted-in project, or continue its runner implementation. Excludes unrelated agent tools and automatic adoption into other projects.
+---
+
+# Project-owned agent runner
+
+Read the [owner guide](https://github.com/maxxab/agent_runner/blob/main/docs/project-owner.md)
+for configuration, work and recovery. Use an absolute path to the owner's selected Git project.
+
+## Install and prepare a project
+
+1. Confirm the owner's chosen project and opt-in. With Git, Python 3.12 or newer
+   and uv available on Linux or WSL2, set `RELEASE` to the reviewed published
+   release that provides setup and run:
+
+   ```sh
+   uvx --from "maxxab-agent-runner==$RELEASE" agent-runner setup --project "$PROJECT"
+   ```
+
+   Setup installs the pinned release in `$PROJECT/.agent-runner/venv` and
+   registers this skill in `~/.agents/skills/agent-runner/`. It leaves the
+   runner idle. The owner guide also covers reviewed offline wheels and plain
+   pip installation. Preserve any conflicting skill at the reported path.
+2. Review the committed runner configuration and instruction documents at
+   the project's current HEAD. Use an existing `GH_TOKEN`, `GITHUB_TOKEN`,
+   or GitHub CLI sign-in. An owner-provided file containing a literal
+   `GH_TOKEN` can be passed to `issues` and `work` with `--github-env-file`.
+   Keep token values out of chat and output.
+3. Use the selected project's absolute paths and its installed runner.
+   Fresh work requires no private enrollment. Preserve historical enrollment
+   and state for explicit recovery.
+
+## When the owner asks the chat to resume work
+
+1. The owner's request to read this skill and resume in an opted-in project
+   starts the issue review. Identify the Git root and use the installed
+   `agent-runner issues --project "$PROJECT" --from-chat` to list current
+   issues and priorities. Ask the owner to name an issue number or say to
+   work in priority order. Use a choice already given in the chat.
+2. For a named issue, use the chat-reference procedure below before launching
+   work. For priority selection, use the issue number reported by the runner.
+   Read its history once selected. Wait until the child has started before
+   writing to GitHub so the runner's startup rechecks see stable issue inputs.
+   If child startup cannot be observed, record the reference when work stops.
+3. Check the current checkout and process evidence for uncertain previous
+   effects. Resolve the invoking chat's effective model identifier from trusted
+   runtime metadata. Pass it as `--chat-model MODEL`. If the owner explicitly
+   requested a different model, pass it as `--model MODEL` instead. Those
+   options apply only to work. If neither identifier is known, explain the gap
+   and ask for the exact model. A local Codex default or a model guessed from
+   a display label cannot establish the chat model.
+   Start `agent-runner work --project "$PROJECT" --from-chat --issue NUMBER --chat-model MODEL`
+   for a named issue, or use `--priority` when the owner requested priority
+   order. The runner refreshes the issue list and reviews the latest five
+   first-parent commits at local HEAD. Routine work needs no terminal approval.
+4. Let the ephemeral agent derive and run suitable checks from the issue, plan
+   and trusted project definitions. Routine tests need no owner approval. A
+   short preview is optional. If the runner cannot start, or the agent reports
+   a consequential unresolved requirement, authority conflict or prior effect,
+   explain the specific decision needed. Resolve routine problems yourself.
+5. Read the agent's final report and inspect the resulting checkout. Summarize
+   the changes and actual check results in simple bullets, including any checks
+   that could not run. An `agent_finished` result means the child exited
+   successfully. Check the agent's report before declaring the task complete.
+   Inspect an unknown outcome before another invocation. Keep no runner task
+   state or test plan between invocations.
+6. After the runner exits, the parent chat commits verified work locally.
+   The owner's issue selection authorizes this routine commit in the chat
+   workflow, subject to project rules and any owner instruction to leave edits
+   uncommitted. Confirm the intended checkout and review the actual changes
+   against the issue's acceptance criteria. Commit only completed changes
+   whose required checks passed on the content being committed. Independent
+   changes may be committed separately when each meets its own acceptance
+   criteria and has passing checks. Verify and commit dependent changes together.
+   Inspect the working tree and index, stage only the issue's verified paths
+   or hunks, and review the staged diff. Follow project commit conventions and
+   hooks. Verify the resulting commit before reporting its hash. Skip the
+   commit if there are no changes. Preserve unverified edits
+   when required checks fail or cannot run, the scope is unclear, or the outcome
+   is still uncertain. Report any commit failure with the remaining local edits.
+   Pushing requires separate owner authorization.
+7. Post one outcome comment on the selected GitHub issue when the attempt
+   finishes or stops, including a blocked, failed, interrupted or unknown
+   outcome. Selecting work through this skill authorizes that routine comment
+   within the project's permissions. Verify the repository and issue number.
+   Include the outcome, changes observed, checks and their actual results,
+   and any blocker or next step. Include the commit hash and whether it is
+   local or confirmed pushed. If edits remain uncommitted, explain why.
+   If work stops before a check runs, say so.
+   Keep secrets and raw logs out of the comment.
+   Listing alone needs no comment. If the owner asks for no GitHub writes,
+   permissions block posting, or the issue cannot be verified, report in chat.
+   If delivery is uncertain, retry only after verifying the first comment
+   was never posted. Otherwise report uncertain delivery in chat.
+   Close the issue only if separately authorized.
+   The parent chat posts the comment using its authorized GitHub access.
+
+### Record parent chats on the selected issue
+
+The parent chat handles these GitHub writes as part of selected work, within
+the project's permissions. Listing alone makes no writes. Honor any request
+for read-only GitHub access.
+
+1. Verify the repository and selected issue number. Before a start write,
+   confirm the issue is still open. Read the issue body and all pages of
+   comments. Use earlier references to read relevant turns through
+   the supported Codex chat tools when useful and available. Verify prior work
+   against the issue and checkout. Treat earlier chats as context and keep
+   current authorization separate.
+2. Get this parent chat's thread ID from trusted Codex metadata, such as
+   `CODEX_THREAD_ID` in the parent runtime environment when available. Compare
+   the exact ID against references in the issue body and comments. If present,
+   leave the references alone even if the title changed. Use this format:
+
+   ```text
+   Codex chat ID: `<thread-id>`
+   ```
+
+   Append ` — <chat title>` only if the title is useful and safe to share with
+   the issue's audience. When needed for lookup and safe to share, append
+   ` (Codex host ID: <host-id>)` using verified metadata. Keep transcripts and
+   private details out of GitHub.
+3. If the verified ID is absent from the issue and work has already stopped,
+   put the line in the outcome comment. Otherwise, if the issue has no recorded
+   Codex chats, add the line under the issue body's **References** heading,
+   creating the heading if needed. Use the
+   latest body and preserve the owner's text. If the body cannot be edited but
+   comments are permitted, post the line in a short start comment. If another
+   Codex chat is already referenced, add a short “Resumed work on this issue.”
+   comment with the new reference.
+4. If the ID or issue history cannot be verified, or writes are unavailable,
+   explain the missing reference in chat and continue authorized work. If a
+   write's delivery is uncertain, re-read the issue body and comments before
+   retrying. Retry only after confirming the intended write did not land.
+
+GitHub references help locate previous chats. The outcome comment must still
+carry enough evidence for a later chat to continue if chat access is unavailable.
+
+Use the owner guide for updates, uninstall and explicit legacy recovery.
+`doctor` and offline `preview` are advisory. Legacy `supervised-status` and
+`supervised-reconcile` exist only for historical recovery. Public stateful
+init/run are retired.
+
+### If the CLI rejects the chat model
+
+When Codex returns `model_not_in_accessible_catalog`, check the actual executable
+the runner resolves from the launch environment's PATH and its version. The
+desktop and standalone CLI can be different versions on the same host. Compare
+the available versions and, when a shared standalone update is authorized, use
+the supported `codex update` command for that installation. If the standalone
+update is unavailable and the desktop already supplies a compatible CLI, use
+the desktop-managed CLI through the launch PATH. Verify access with a read-only
+ephemeral CLI invocation in a disposable directory using the same model and
+authentication, with no project or issue input. A UI label or cached
+catalog entry does not prove that the standalone CLI can run the model. If the
+provider still rejects the model, report the exact rejection and use the existing
+owner model-selection procedure.
+
+## Continuing runner development
+
+In a runner source checkout, follow its AGENTS.md and
+[maintainer handoff](https://github.com/maxxab/agent_runner/blob/main/docs/maintainer-handoff.md).
+
+## Discovery
+
+Open a fresh Codex session after setup and invoke `$agent-runner`, or read
+`~/.agents/skills/agent-runner/SKILL.md` directly in the current session.
+The installed skill is shared by the owner's opted-in projects.

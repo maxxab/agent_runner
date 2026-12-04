@@ -147,6 +147,9 @@ def _parse_args(argv):
         prog="agent-runner",
         description="Fresh GitHub issue review, owner-approved stateless work and advisory diagnostics.")
     commands = parser.add_subparsers(dest="command", required=True)
+    setup = commands.add_parser("setup", help="Install this runner release and its Codex skill")
+    setup.add_argument("--project", type=Path, required=True, help="Git project root")
+    setup.add_argument("--wheel", type=Path, help="Reviewed local wheel of the invoking release")
     for name in ("doctor", "preview"):
         command = commands.add_parser(name)
         command.add_argument("--project", type=Path, required=True)
@@ -201,6 +204,14 @@ def _parse_args(argv):
 
 
 def _dispatch(args):
+    if args.command == "setup":
+        from .setup import install
+        try:
+            install(args.project, args.wheel)
+            return 0
+        except (ValueError, OSError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+            print(f"Setup failed: {error or type(error).__name__}", file=sys.stderr)
+            return 2
     if args.command in ("supervised-init", "supervised-run"):
         print(json.dumps({"status": "retired", "error":
               "Stateful init/run commands are retired. Use issues/work for fresh stateless work; "

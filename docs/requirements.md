@@ -46,10 +46,9 @@ verification separately.
   current proposal and remaining authentication, custody, retry and transport gates.
 - [Project-owner guide](project-owner.md): separate opt-in, installation,
   configuration, enrollment, identity, state, update and recovery for each project.
-- [Shared policy](/home/faris/development-standards/POLICY.md) and the single
-  [runner skill](/home/faris/development-standards/skills/agent-runner/SKILL.md):
-  canonical development and owner workflow. These shared instructions stay in
-  development-standards; they are not Python runtime dependencies.
+- [Shared development policy](/home/faris/development-standards/POLICY.md) and
+  the packaged [runner skill](../automation/skills/agent-runner/SKILL.md)
+  describe development and owner workflows.
 
 ## Product acceptance map
 
