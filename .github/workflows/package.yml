@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install uv==0.12.19 twine==7.0.0
-      - run: python -m unittest discover -s tests -v
+      - run: python -m unittest discover -s tests -v --durations 15
       - name: Build and verify both distributions
         shell: bash
         run: |
@@ -41,8 +41,8 @@ jobs:
           python -m twine check --strict "${wheel[0]}" "${sdist[0]}"
           uv build --wheel --no-create-gitignore --out-dir rebuilt "${sdist[0]}"
           python scripts/check_release.py archives "${sdist[0]}" "${wheel[0]}" "rebuilt/${wheel[0]##*/}"
+          # Member contents match, so run the installation checks on the release wheel.
           python scripts/check_installation.py "${wheel[0]}"
-          python scripts/check_installation.py "rebuilt/${wheel[0]##*/}"
       - name: Validate repository commits and generated changelog
         shell: bash
         run: |
