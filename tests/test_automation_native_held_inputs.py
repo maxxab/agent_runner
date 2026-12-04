@@ -2,10 +2,9 @@
 from pathlib import Path
 import os
 import shutil
-import subprocess
 import unittest
 
-from tests.native_fixture import compile_fixture, fixture_executable, run_fixture
+from tests.native_fixture import compile_fixture, fixture_executable, run_fixture, undefined_symbols
 from tests import test_automation_native_declaration as declaration_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,10 +24,7 @@ class NativeHeldInputTests(unittest.TestCase):
             str(ROOT/'automation/native/runtime_stage0_records.c'), str(ROOT/'automation/native/libmd/sha2.c')
         ], executable, text=True, timeout=30)
         self.assertEqual(built.returncode, 0, built.stderr)
-        self.assertIsNotNone(shutil.which('nm'), 'binutils nm is required for the fixture audit')
-        imported = subprocess.run(['nm', '-u', str(executable)], capture_output=True, text=True, timeout=10)
-        self.assertEqual(imported.returncode, 0, imported.stderr)
-        symbols = {line.split()[-1].split('@')[0] for line in imported.stdout.splitlines() if line.split()}
+        symbols = undefined_symbols(executable)
         allowed = {'_ITM_deregisterTMCloneTable', '_ITM_registerTMCloneTable', '__assert_fail',
                    '__cxa_finalize', '__errno_location', '__gmon_start__', '__libc_start_main',
                    '__memcpy_chk', '__memset_chk', '__snprintf_chk', '__stack_chk_fail',

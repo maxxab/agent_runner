@@ -2,10 +2,9 @@
 from pathlib import Path
 import os
 import shutil
-import subprocess
 import unittest
 
-from tests.native_fixture import compile_fixture, fixture_executable, run_fixture
+from tests.native_fixture import compile_fixture, fixture_executable, run_fixture, undefined_symbols
 from tests import test_automation_native_declaration as declaration_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,14 +23,11 @@ class NativePersistenceTests(unittest.TestCase):
         self.assertEqual(built.returncode, 0, built.stderr)
         # Syscalls in persistence must all cross the fixture boundary. read
         # is the fixture's stdin only; no real file, store, process or signal.
-        symbols = subprocess.run(['nm', '-u', executable], capture_output=True,
-            text=True, check=True, timeout=10).stdout
+        imported = undefined_symbols(executable)
         allowed = {'_ITM_deregisterTMCloneTable', '_ITM_registerTMCloneTable',
             '__assert_fail', '__cxa_finalize', '__errno_location', '__gmon_start__',
             '__libc_start_main', '__memcpy_chk', '__stack_chk_fail', 'memcmp',
             'memcpy', 'memmove', 'memset', 'read', 'strcmp', 'strlen'}
-        imported = {line.split()[-1].split('@')[0]
-                    for line in symbols.splitlines() if line.split()}
         self.assertFalse(imported - allowed, imported - allowed)
         data = declaration_fixture.NativeDeclarationTests()
         data.setUp()

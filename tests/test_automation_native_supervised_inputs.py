@@ -3,10 +3,9 @@ from pathlib import Path
 import platform
 import os
 import shutil
-import subprocess
 import unittest
 
-from tests.native_fixture import compile_fixture, fixture_executable, run_fixture
+from tests.native_fixture import compile_fixture, fixture_executable, run_fixture, undefined_symbols
 from tests import test_automation_native_declaration as declaration_fixture
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER = shutil.which('gcc-13') or shutil.which('gcc') or shutil.which('cc')
@@ -27,12 +26,7 @@ class SupervisedInputsTests(unittest.TestCase):
         self.assertEqual(built.returncode, 0, built.stderr.decode())
         # Newly reachable syscall helpers must not escape the external mocks.
         # This check runs before executing the fixture on simulated FD numbers.
-        self.assertIsNotNone(shutil.which('nm'), 'binutils nm is required for the fixture audit')
-        imported = subprocess.run(['nm', '-u', str(output)], capture_output=True,
-                                  text=True, timeout=10)
-        self.assertEqual(imported.returncode, 0, imported.stderr)
-        symbols = {line.split()[-1].split('@')[0] for line in imported.stdout.splitlines()
-                   if line.split()}
+        symbols = undefined_symbols(output)
         allowed = {'_ITM_deregisterTMCloneTable', '_ITM_registerTMCloneTable',
                    '__assert_fail', '__cxa_finalize', '__errno_location', '__gmon_start__',
                    '__isoc23_strtol', 'strtol', 'atoi', '__libc_start_main', '__longjmp_chk', '__memset_chk',

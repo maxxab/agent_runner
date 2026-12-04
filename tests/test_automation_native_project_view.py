@@ -2,10 +2,9 @@
 from pathlib import Path
 import os
 import shutil
-import subprocess
 import unittest
 
-from tests.native_fixture import compile_fixture, fixture_executable, run_fixture
+from tests.native_fixture import compile_fixture, fixture_executable, run_fixture, undefined_symbols
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which('gcc-13') or shutil.which('gcc')
@@ -20,9 +19,7 @@ class ProjectViewTests(unittest.TestCase):
             str(ROOT/'tests/native/test_runtime_stage0_project_view.c')
         ], binary, text=True, timeout=30)
         self.assertEqual(built.returncode, 0, built.stderr)
-        imported = subprocess.run(['nm', '-u', str(binary)], capture_output=True, text=True, timeout=10)
-        self.assertEqual(imported.returncode, 0, imported.stderr)
-        symbols = {line.split()[-1].split('@')[0] for line in imported.stdout.splitlines() if line.split()}
+        symbols = undefined_symbols(binary)
         allowed = {'_ITM_deregisterTMCloneTable', '_ITM_registerTMCloneTable', '__assert_fail',
                    '__cxa_finalize', '__errno_location', '__gmon_start__', '__libc_start_main',
                    '__stack_chk_fail', '__snprintf_chk', '__memcpy_chk', 'memcmp', 'memcpy',
