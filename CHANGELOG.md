@@ -87,6 +87,7 @@
 
 - **receiver:** allow store scheduling in malformed response check ([e1df77313fbc](https://github.com/maxxab/agent_runner/commit/e1df77313fbc59688e1ce9ec4b5a6416f138c7eb))
 - **packaging:** require assertions for installation checks ([129fae92024c](https://github.com/maxxab/agent_runner/commit/129fae92024c7e2299d9290905f5eba9a1e8ea97))
+- **ci:** report native bootstrap symbol timeout diagnostics ([498d2fb3ab41](https://github.com/maxxab/agent_runner/commit/498d2fb3ab4180ed10cca9bb40a5a5669813eab6))
 
 ### Build System
 
