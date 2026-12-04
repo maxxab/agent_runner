@@ -96,6 +96,10 @@
 
 - **release:** prepare verified PyPI publishing ([d6d514be6046](https://github.com/maxxab/agent_runner/commit/d6d514be60464a2dc942305a9f5c9b5b3bd2f966))
 
+### CI/CD
+
+- **package:** report test timings and avoid duplicate installs ([72985be3623e](https://github.com/maxxab/agent_runner/commit/72985be3623e9bab66cdb8263057287ed9b7db0b))
+
 ### Maintenance
 
 - **runner:** prepare phased refactoring workflow ([392e854f8f95](https://github.com/maxxab/agent_runner/commit/392e854f8f95953fd2092f72e8e5ab4eab672088))
