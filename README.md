@@ -27,9 +27,9 @@ published release that supports setup and run this from the Git root:
 uvx --from "maxxab-agent-runner==$RELEASE" agent-runner setup --project .
 ```
 
-The source candidate **0.1.0rc8** adds setup. The published **0.1.0rc7**
-predates it. The [owner guide](docs/project-owner.md) covers reviewed local
-wheels, plain pip installation and GitHub authentication.
+Setup is available in the [published `0.1.0rc8` release](https://pypi.org/project/maxxab-agent-runner/0.1.0rc8/).
+The [owner guide](docs/project-owner.md) covers reviewed local wheels, plain
+pip installation and GitHub authentication.
 
 Use the [verification walkthrough](docs/supervised-test-walkthrough.md) to
 check either the chat-started or optional terminal-supervised workflow.

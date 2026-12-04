@@ -108,7 +108,8 @@ failures and incomplete evidence have no cached fallback.
 ### Install in the project environment
 
 Set `PROJECT` to the absolute Git root and `RELEASE` to a reviewed published
-version with setup support. The published `0.1.0rc7` predates setup.
+version with setup support, such as `0.1.0rc8`.
+See the [PyPI release](https://pypi.org/project/maxxab-agent-runner/0.1.0rc8/).
 Add `.agent-runner/venv/`, `.agent-runner/logs/` and `.agent-runner/state/`
 to the project's Git ignore rules before staging runner configuration.
 

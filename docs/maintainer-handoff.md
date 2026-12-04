@@ -32,7 +32,7 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
 | Repository | `/home/faris/agent_runner`, [maxxab/agent_runner](https://github.com/maxxab/agent_runner) |
 | Branch | Existing `main`; no branches, worktrees or force pushes under current project rules |
 | Baseline before the stateless changes | Local HEAD and remote `main` both observed at `65d5f7813a415168e580d4e53f3f220aa3e16c8c` on 1 December |
-| Package | `maxxab-agent-runner`, published candidate `0.1.0rc7`; source setup candidate `0.1.0rc8` |
+| Package | `maxxab-agent-runner==0.1.0rc8`, published through Trusted Publishing with standalone setup |
 | Historical release | Stateful supervised v0.1: one approved task, foreground operator, ordered checks, result report and manual review |
 | Autonomous release | Deferred to v0.2; original G1–G6 work and five operational gates remain open |
 | Current workflow | Fresh, stateless owner-selected work. See the source verification record above. |
@@ -50,6 +50,8 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
 4. [Candidate evidence](releases/2026-12-01-owner-selected-stateless-source.md) and
    [historical release evidence](releases/2026-11-25-supervised-first-release.md):
    artifact identities, verification results, live trials and their limits.
+   See the [0.1.0rc8 release record](releases/2026-12-04-rc8.md) and
+   [PyPI release runbook](releases/README.md) for the current package.
 5. [Requirements index](requirements.md): supervised RNR-SUP-01–06 and retained
    original RNR-AC/RNR-D00 requirements.
 6. [Detailed development history](handoffs/2026-11-24-windows-visible-progress.md):
