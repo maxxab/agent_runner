@@ -2,14 +2,11 @@
 from dataclasses import replace
 import unittest
 from automation import control_store as cs
-from tests import test_automation_runtime_dispatch as dispatch_fixtures
+from tests.dispatch_store_fixture import DispatchStoreFixture
 from tests.control_bootstrap_fixtures import H, release_evidence
 
 
-class ReleaseIdentityTests(unittest.TestCase):
-    setUp = dispatch_fixtures.DispatchStoreTests.setUp
-    open_store = dispatch_fixtures.DispatchStoreTests.open_store
-    call = dispatch_fixtures.DispatchStoreTests.call
+class ReleaseIdentityTests(DispatchStoreFixture, unittest.TestCase):
 
     def test_other_reported_instance_keeps_capacity_held(self):
         evidence = release_evidence(self.store, self.ticket)

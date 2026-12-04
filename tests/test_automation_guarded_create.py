@@ -8,16 +8,12 @@ from automation import control_docker_io as io
 from automation import control_docker_http as http
 from automation import control_runtime_docker_recipe as recipe
 from automation import control_runtime_receiver as rx
-from tests import test_automation_receiver_guard as fixtures
-from tests.test_automation_runtime_effect import EffectFixture
+from tests.test_automation_receiver_guard import ReceiverGuardFixture
 from tests.test_automation_docker_io import Wire
 from tests.test_automation_docker_http import response, CID
 
 
-class GuardedCreateTests(EffectFixture, unittest.TestCase):
-    setUp = fixtures.ReceiverGuardTests.setUp
-    endpoint = fixtures.ReceiverGuardTests.endpoint
-
+class GuardedCreateFixture(ReceiverGuardFixture):
     def driver(self, *, width=32768, replies=None, anchor=None):
         raw = response(json.dumps({'Id':CID,'Warnings':[]}).encode(), b'201 Created')
         wire = Wire([raw,b''] if replies is None else replies, width=width)
@@ -27,6 +23,8 @@ class GuardedCreateTests(EffectFixture, unittest.TestCase):
             Config=dict(Env=[],Volumes=None,Healthcheck=None,OnBuild=None,ExposedPorts=None,Labels=None))
         return driver, wire, image
 
+
+class GuardedCreateTests(GuardedCreateFixture, unittest.TestCase):
     def test_create_compiles_actual_pending_recipe_and_sends_once(self):
         request = self.request(claim=False); server, _ = self.endpoint(request)
         driver, wire, image = self.driver(width=1024)

@@ -9,8 +9,8 @@ from automation import control_store as cs
 from automation import control_docker_io as io
 from automation import control_docker_http as http
 from automation import control_runtime_receiver as rx
-from tests import test_automation_receiver_guard as fixtures
-from tests.test_automation_runtime_effect import EffectFixture
+from automation import control_runtime_readiness as readiness
+from tests.test_automation_receiver_guard import ReceiverGuardFixture
 from tests.test_automation_docker_io import Wire, outer, inner
 from tests.test_automation_docker_http import CID
 from tests.control_bootstrap_fixtures import H
@@ -19,10 +19,7 @@ HEAD = (b'HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n'
         b'Content-Type: application/vnd.docker.multiplexed-stream\r\n\r\n')
 
 
-class GuardedStartTests(EffectFixture, unittest.TestCase):
-    setUp = fixtures.ReceiverGuardTests.setUp
-    endpoint = fixtures.ReceiverGuardTests.endpoint
-
+class GuardedStartFixture(ReceiverGuardFixture):
     def flow(self, *, timeout=1.0):
         # Functional multi-step allowance; production deadlines are unchanged.
         create = self.request()
@@ -45,6 +42,8 @@ class GuardedStartTests(EffectFixture, unittest.TestCase):
         self.assertTrue(hasattr(server, '_attach_start'), 'integrated same-claim attach/start missing')
         return server._attach_start(attach, start)
 
+
+class GuardedStartTests(GuardedStartFixture, unittest.TestCase):
     def test_same_claim_markers_exact_target_and_retained_guarded_stream(self):
         server, attach, start, aw, sw = self.flow()
         stream = self.run_flow(server, attach, start)
@@ -260,8 +259,8 @@ class GuardedStartTests(EffectFixture, unittest.TestCase):
         proxy = SimpleNamespace(getpid=rx.os.getpid, geteuid=lambda:0, getegid=lambda:0,
                                 fstat=lambda fd:SimpleNamespace(st_dev=1,st_ino=fd))
         with patch.object(rx, 'os', proxy), patch.object(starter._wire, '_live', lose), \
-                patch.object(fixtures.readiness.os, 'geteuid', return_value=0), \
-                patch.object(fixtures.readiness.os, 'getegid', return_value=0), self.assertRaises(ValueError):
+                patch.object(readiness.os, 'geteuid', return_value=0), \
+                patch.object(readiness.os, 'getegid', return_value=0), self.assertRaises(ValueError):
             self.run_flow(server, attachment, starter)
         self.assertTrue(first.sent)
         self.assertEqual(second.sent, [])

@@ -123,7 +123,7 @@ class ContainedPolicyTests(unittest.TestCase):
                 image=dict(Id='sha256:'+policy.image_digest,Os='linux',Architecture='amd64',Config={'Env':[]})
                 body=json.loads(docker.create(request,image).body)
                 self.assertEqual(body['HostConfig']['CgroupParent'],policy.containment.parent)
-                inspector=recipes.DockerRecipeTests()
+                inspector=recipes.DockerRecipeFixture()
                 inspector.request,inspector.policy,inspector.ticket=request,policy,request.ticket
                 inspector.recipe,inspector.image,inspector.cid=docker,image,'a'*64
                 snapshot=inspector.inspect()

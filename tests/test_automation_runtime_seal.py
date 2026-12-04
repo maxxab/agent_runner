@@ -31,7 +31,7 @@ class FS:
     def open_destination(self,relative):self.sinks[relative]=Sink();return self.sinks[relative]
     def close(self):self.closed=True
 
-class SealTests(unittest.TestCase):
+class SealFixture:
     def setUp(self):
         self.data={target:(target.encode()*3 if target in ('/rnr/codex','/rnr/guardian') else b'') for target in cs._RUNTIME_FILE_TARGETS}
         self.pins=tuple(seal.SourcePin(cs.RuntimeFile('/private/'+str(i),target,hashlib.sha256(self.data[target]).hexdigest(),len(self.data[target])),
@@ -39,6 +39,9 @@ class SealTests(unittest.TestCase):
         self.anchor=clock.capture('run','sup','a'*64,time.time()+120)
         self.fs=FS(self.data);self.name='rnr-d00-qualification-'+'b'*32
     def sealer(self):return seal.Sealer.for_synthetic(self.fs,self.anchor)
+
+
+class SealTests(SealFixture, unittest.TestCase):
     def test_exact_seven_files_stream_and_final_modes(self):
         output=self.sealer().seal(self.name,self.pins)
         self.assertEqual(len(output),7)

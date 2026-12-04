@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock,patch
 from automation import control_store as cs
-from tests.test_automation_bootstrap_context import BootstrapContextTests
+from tests import test_automation_bootstrap_context as bootstrap
 
 
-class ConfigurationTests(BootstrapContextTests):
+class ConfigurationTests(bootstrap.BootstrapContextTests):
     def test_semantics_require_exact_generation_member_bytes(self):
         from automation.control_runtime_configuration import _verify_files
         server,wire,receipt=self.recorded_bootstrap_flow()

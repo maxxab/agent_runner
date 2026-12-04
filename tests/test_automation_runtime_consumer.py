@@ -10,14 +10,10 @@ from automation import control_runtime_channel as ipc
 from automation import control_runtime_dispatch as dispatch
 from automation import control_runtime_receiver as rx
 from automation import control_runtime_frozen as frozen
-from tests import test_automation_runtime_result as result_fixtures
-from tests.test_automation_runtime_effect import EffectFixture
+from tests.test_automation_runtime_result import ResultStoreFixture
 
 
-class RetainedStartConsumerTests(EffectFixture, unittest.TestCase):
-    setUp = result_fixtures.RuntimeEffectResultTests.setUp
-    open = result_fixtures.RuntimeEffectResultTests.open
-    observed = result_fixtures.RuntimeEffectResultTests.observed
+class RetainedStartConsumerTests(ResultStoreFixture, unittest.TestCase):
     def flow(self):
         left, right = ipc.socket_pair()
         client_channel = ipc.Channel(left, ipc.identity(os.getpid()), os.pidfd_open(os.getpid()))

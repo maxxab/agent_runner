@@ -64,14 +64,12 @@ class RuntimeEffectObservationTests(unittest.TestCase):
 
 from unittest.mock import patch
 from automation import control_docker_http as http
-from tests.test_automation_runtime_effect import EffectFixture
-from tests.test_automation_receiver_guard import ReceiverGuardTests
+from tests.test_automation_receiver_guard import ReceiverGuardFixture
 import hashlib
 
 
-class RuntimeEffectResultTests(EffectFixture, unittest.TestCase):
-    """Actual guarded sole Store; observations are synthetic, not physical proof."""
-    setUp = ReceiverGuardTests.setUp
+class ResultStoreFixture(ReceiverGuardFixture):
+    """Actual guarded sole Store with synthetic observations."""
 
     def open(self):
         kwargs = {k:v for k,v in self.kwargs.items() if k != 'runtime_clock'}
@@ -90,6 +88,8 @@ class RuntimeEffectResultTests(EffectFixture, unittest.TestCase):
             'b'*64 if action=='create' else hashlib.sha256(http.Request('start',instance.instance).encode()).hexdigest(),
             cs.record_digest(semantic), 'c'*64 if action=='create' else None)
 
+
+class RuntimeEffectResultTests(ResultStoreFixture, unittest.TestCase):
     def complete(self, request=None):
         request = request or self.request()
         for stage in (('create',) if request.commit.action=='create' else ('attach','start')):

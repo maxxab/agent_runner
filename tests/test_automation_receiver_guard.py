@@ -22,7 +22,7 @@ from tests import test_automation_supervised_policy as supervised
 from tests.control_bootstrap_fixtures import H
 
 
-class ReceiverGuardTests(EffectFixture, unittest.TestCase):
+class ReceiverGuardFixture(EffectFixture):
     def setUp(self):
         self.deadline = time.time()+40
         self.kwargs = dict(policy=cs.TurnPolicy('synthetic', 'medium', 4096, 16, 2048),
@@ -62,6 +62,23 @@ class ReceiverGuardTests(EffectFixture, unittest.TestCase):
         self.call('startup_prepare', self.ticket.id)
         self.call('runtime_dispatch', self.ticket.id)
 
+    def endpoint(self, request, *, guarded=True, timeout=.15):
+        left, peer = ipc.socket_pair()
+        self.addCleanup(peer.close)
+        channel = ipc.Channel(left, ipc.identity(os.getpid()), os.pidfd_open(os.getpid()))
+        self.addCleanup(channel.close)
+        if guarded:
+            server = rx.RuntimeDispatchReceiver.for_synthetic_guard(
+                self.store, channel, self.ticket.id, self.guard, timeout=timeout)
+        else:
+            server = rx.RuntimeDispatchReceiver(self.store, channel, self.ticket.id, timeout=timeout)
+        self.addCleanup(server.close)
+        peer.send(cs.canonical(dict(version=1, run='run', epoch='sup', dispatch=asdict(request))).encode())
+        self.assertEqual(server.receive_request(), request)
+        return server, peer
+
+
+class ReceiverGuardTests(ReceiverGuardFixture, unittest.TestCase):
     def test_substituted_anchor_with_same_cutoff_cannot_authorize_effect(self):
         original = self.policy.clock_anchor
         changed = replace(original, captured_boottime_ns=original.captured_boottime_ns+1,
@@ -77,21 +94,6 @@ class ReceiverGuardTests(EffectFixture, unittest.TestCase):
         self.assertIsNot(copied, self.policy.clock_anchor)
         self.guard.before_effect(replace(self.policy, clock_anchor=copied))
         self.assertEqual(self.recovery.calls, [])
-
-    def endpoint(self, request, *, guarded=True, timeout=.15):
-        left, peer = ipc.socket_pair()
-        self.addCleanup(peer.close)
-        channel = ipc.Channel(left, ipc.identity(os.getpid()), os.pidfd_open(os.getpid()))
-        self.addCleanup(channel.close)
-        if guarded:
-            server = rx.RuntimeDispatchReceiver.for_synthetic_guard(
-                self.store, channel, self.ticket.id, self.guard, timeout=timeout)
-        else:
-            server = rx.RuntimeDispatchReceiver(self.store, channel, self.ticket.id, timeout=timeout)
-        self.addCleanup(server.close)
-        peer.send(cs.canonical(dict(version=1, run='run', epoch='sup', dispatch=asdict(request))).encode())
-        self.assertEqual(server.receive_request(), request)
-        return server, peer
 
     def test_contained_effect_without_guard_never_submits_marker(self):
         server, peer = self.endpoint(self.request(claim=False), guarded=False)

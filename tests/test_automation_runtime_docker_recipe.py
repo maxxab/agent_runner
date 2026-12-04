@@ -7,7 +7,7 @@ from automation import control_store as cs
 from tests import test_automation_supervised_policy as fixtures
 
 
-class DockerRecipeTests(unittest.TestCase):
+class DockerRecipeFixture:
     def setUp(self):
         self.fixture = fixtures.SupervisedPolicyTests()
         self.fixture.setUp()
@@ -45,6 +45,8 @@ class DockerRecipeTests(unittest.TestCase):
     def verify(self, obj):
         return self.recipe.verify_created(self.request, self.image, self.cid, obj)
 
+
+class DockerRecipeTests(DockerRecipeFixture, unittest.TestCase):
     def test_fixed_recipe_and_environment_removal(self):
         result = self.compile(); body = json.loads(result.body)
         self.assertEqual(result.path, '/v1.51/containers/create?name=' + self.ticket.name)

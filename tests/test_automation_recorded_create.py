@@ -8,14 +8,13 @@ from unittest.mock import patch
 from automation import control_store as cs
 from automation import control_docker_http as http
 from automation import control_runtime_receiver as rx
-from tests.test_automation_guarded_inspection import GuardedInspectionTests
-from tests.test_automation_runtime_result import RuntimeEffectResultTests
+from tests import test_automation_guarded_inspection as inspection
+from tests.test_automation_runtime_result import ResultStoreFixture
 from tests.test_automation_docker_http import response,CID
 
 
-class RecordedCreateTests(GuardedInspectionTests):
-    # Reuse helpers, not the inherited test inventory in the scoped runner.
-    open=RuntimeEffectResultTests.open
+class RecordedCreateTests(inspection.GuardedInspectionTests):
+    open = ResultStoreFixture.open
 
     def test_recorded_create_derives_exact_receipt_without_delivery(self):
         server,create,cw,image,inspect,iw,observed=self.flow()

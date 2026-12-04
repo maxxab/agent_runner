@@ -11,7 +11,7 @@ from automation import control_runtime_channel as ipc
 from automation import control_runtime_clock as clock
 from automation import control_runtime_receiver as rx
 from tests import test_automation_supervised_policy as supervised
-from tests import test_automation_runtime_dispatch as dispatch
+from tests.dispatch_store_fixture import DispatchStoreFixture
 from tests.control_bootstrap_fixtures import H
 
 
@@ -99,9 +99,8 @@ class RuntimeEffectStoreTests(EffectFixture, unittest.TestCase):
         self.assertEqual(self.markers(), [])
 
     def test_synthetic_claim_cannot_gain_effect_permission(self):
-        fixture = dispatch.DispatchStoreTests(methodName='runTest')
-        fixture.setUp()
-        self.addCleanup(fixture.doCleanups)
+        fixture = DispatchStoreFixture()
+        fixture.prepare_store(self.addCleanup)
         request = fixture.action('create')
         fixture.call('runtime_claim', request)
         with self.assertRaisesRegex(ValueError, 'supervised'):

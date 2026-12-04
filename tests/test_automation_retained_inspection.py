@@ -6,17 +6,14 @@ from automation import control_runtime_channel as ipc
 from automation import control_runtime_receiver as rx
 from automation import control_docker_io as io
 from automation import control_store as cs
-from tests import test_automation_recorded_start as fixtures
-from tests.test_automation_runtime_effect import EffectFixture
+from tests.test_automation_guarded_inspection import GuardedInspectionFixture
+from tests.test_automation_recorded_start import RecordedStartFixture
+from tests.test_automation_runtime_result import ResultStoreFixture
 from tests.test_automation_docker_io import Wire
 from tests.test_automation_docker_http import response
 
-class RetainedInspectionTests(EffectFixture,unittest.TestCase):
-    setUp=fixtures.RecordedStartTests.setUp
-    open=fixtures.RecordedStartTests.open
-    driver=fixtures.RecordedStartTests.driver
-    flow=fixtures.RecordedStartTests.flow
-    start_flow=fixtures.RecordedStartTests.start_flow
+class RetainedInspectionFixture(RecordedStartFixture, GuardedInspectionFixture):
+    open = ResultStoreFixture.open
 
     def endpoint(self,request, *, timeout=1.0):
         left,peer=ipc.socket_pair();self.addCleanup(peer.close)
@@ -29,6 +26,8 @@ class RetainedInspectionTests(EffectFixture,unittest.TestCase):
         self.assertEqual(server.receive_request(),request)
         return server,peer
 
+
+class RetainedInspectionTests(RetainedInspectionFixture, unittest.TestCase):
     def running_flow(self):
         server,attach,start,aw,sw,request=self.start_flow()
         server._start_recorded(attach,start)

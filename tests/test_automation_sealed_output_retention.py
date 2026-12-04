@@ -15,7 +15,7 @@ from tests import test_automation_runtime_seal as fixture
 class RetainedOutputTests(unittest.TestCase):
     # Reuse fixture data only; inherited compatibility checks run separately.
     def setUp(self):
-        fixture.SealTests.setUp(self)
+        fixture.SealFixture.setUp(self)
         self.data = {target: target.encode() * 3 for target in self.data}
         self.pins = tuple(replace(pin, file=replace(pin.file, bytes=len(self.data[pin.file.target]), content_digest=hashlib.sha256(self.data[pin.file.target]).hexdigest())) for pin in self.pins)
         self.temp = tempfile.TemporaryDirectory()

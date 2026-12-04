@@ -4,13 +4,13 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
 from automation import control_store as cs
-from tests.test_automation_launch_data import LaunchDataTests
+from tests.test_automation_launch_data import LaunchDataFixture
 
 
 class OperationalPreparationTests(unittest.TestCase):
     def setUp(self):
         from automation import control_runtime_operational as op
-        self.op=op;fixture=LaunchDataTests();fixture.setUp();self.fixture=fixture
+        self.op=op;fixture=LaunchDataFixture();fixture.setUp();self.fixture=fixture
         fixture.doc.update(version=3,asset_root='f'*64,execution_root='1'*64,daemon_digest='2'*64)
         self.context=SimpleNamespace(origin=fixture.origin,payload=cs.canonical(fixture.doc).encode())
         self.stack=ExitStack();self.addCleanup(self.stack.close)

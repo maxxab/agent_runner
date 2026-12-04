@@ -6,14 +6,9 @@ from unittest.mock import patch
 from automation import control_store as cs
 from automation import control_runtime_channel as ipc
 from automation import control_runtime_dispatch as dispatch
-from tests import test_automation_runtime_result as results
-from tests import test_automation_receiver_guard as guarded
-from tests.test_automation_runtime_effect import EffectFixture
+from tests.test_automation_runtime_result import ResultStoreFixture
 
-class ProtectedClientTests(EffectFixture,unittest.TestCase):
-    setUp=guarded.ReceiverGuardTests.setUp
-    open=results.RuntimeEffectResultTests.open
-    observed=results.RuntimeEffectResultTests.observed
+class ProtectedClientTests(ResultStoreFixture,unittest.TestCase):
 
     def client(self):
         left,peer=ipc.socket_pair();self.addCleanup(peer.close)

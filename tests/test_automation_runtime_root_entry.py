@@ -9,12 +9,12 @@ from automation import control_runtime_root_entry as entry
 from automation import control_runtime_clock as clock
 from automation import control_runtime_containment as containment
 from automation import control_store as cs
-from tests.test_automation_runtime_seal import SealTests
+from tests.test_automation_runtime_seal import SealFixture
 
 
 class RootEntryTests(unittest.TestCase):
     def setUp(self):
-        f = SealTests(); f.setUp(); self.pins, self.name = f.pins, f.name
+        f = SealFixture(); f.setUp(); self.pins, self.name = f.pins, f.name
         self.run = cs.Run(time.time()+40, 5, 8, 2, 2)
         self.policy = cs.TurnPolicy('synthetic', 'medium', 4096, 16, 2048)
         self.resources = cs.ResourceLimits(4, 1, 2)

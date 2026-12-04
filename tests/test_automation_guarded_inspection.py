@@ -7,26 +7,20 @@ from unittest.mock import patch
 from automation import control_docker_io as io
 from automation import control_docker_http as http
 from automation import control_runtime_receiver as rx
-from tests.test_automation_guarded_create import GuardedCreateTests
-from tests.test_automation_runtime_docker_recipe import DockerRecipeTests
+from tests.test_automation_guarded_create import GuardedCreateFixture
+from tests.test_automation_runtime_docker_recipe import DockerRecipeFixture
 from tests.test_automation_docker_io import Wire
 from tests.test_automation_docker_http import response, CID
-from tests.test_automation_runtime_effect import EffectFixture
-from tests import test_automation_receiver_guard as fixtures
 
 
-class GuardedInspectionTests(EffectFixture, unittest.TestCase):
-    setUp = fixtures.ReceiverGuardTests.setUp
-    endpoint = fixtures.ReceiverGuardTests.endpoint
-    driver = GuardedCreateTests.driver
-
+class GuardedInspectionFixture(GuardedCreateFixture):
     def flow(self, *, timeout=1.0):
         # Functional multi-step allowance; production deadlines are unchanged.
         claimed = self.request(claim=False)
         server, _ = self.endpoint(claimed, timeout=timeout)
         create, create_wire, image = self.driver()
         # Reuse pure contract fixture builder, with this actual contained policy.
-        fixture = object.__new__(DockerRecipeTests)
+        fixture = DockerRecipeFixture()
         fixture.request, fixture.ticket, fixture.policy = claimed, self.ticket, self.policy
         fixture.image, fixture.cid = image, CID
         from automation import control_runtime_docker_recipe as recipe
@@ -37,6 +31,8 @@ class GuardedInspectionTests(EffectFixture, unittest.TestCase):
         self.addCleanup(inspect.close)
         return server, create, create_wire, image, inspect, wire, observed
 
+
+class GuardedInspectionTests(GuardedInspectionFixture, unittest.TestCase):
     def test_exact_created_id_inspected_and_verified_on_same_claim(self):
         server, create, cw, image, inspect, iw, observed = self.flow()
         result = server._create_verified(create, inspect, image)

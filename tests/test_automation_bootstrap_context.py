@@ -4,20 +4,12 @@ from dataclasses import FrozenInstanceError
 import json,unittest
 from automation import control_runtime_receiver as rx
 from automation import control_store as cs
-from tests import test_automation_guarded_bootstrap_views as bootstrap
-from tests import test_automation_retained_inspection as retained
-from tests import test_automation_runtime_result as results
-from tests import test_automation_recorded_start as recorded
-from tests.test_automation_runtime_effect import EffectFixture
+from tests.test_automation_guarded_bootstrap_views import GuardedBootstrapViewsFixture
+from tests.test_automation_retained_inspection import RetainedInspectionFixture
 from tests.test_automation_docker_io import outer,inner
 
-class BootstrapContextTests(EffectFixture,unittest.TestCase):
-    setUp=bootstrap.GuardedBootstrapViewsTests.setUp
-    open=results.RuntimeEffectResultTests.open
-    endpoint=retained.RetainedInspectionTests.endpoint
-    driver=recorded.RecordedStartTests.driver
-    flow=recorded.RecordedStartTests.flow
-    start_flow=recorded.RecordedStartTests.start_flow
+class BootstrapContextTests(RetainedInspectionFixture, unittest.TestCase):
+    setUp = GuardedBootstrapViewsFixture.setUp
 
     def recorded_bootstrap_flow(self):
         server,attach,start,wire,sw,request=self.start_flow()

@@ -9,18 +9,14 @@ from unittest.mock import patch
 from automation import control_store as cs
 from automation import control_runtime_receiver as rx
 from automation import control_runtime_channel as ipc
-from tests import test_automation_guarded_start as start_fixture
+from tests.test_automation_guarded_start import GuardedStartFixture
 from tests import test_automation_receiver_guard as guard_fixture
 from tests import test_automation_managed_observation as views_fixture
 from tests import test_automation_supervised_policy as policy_fixture
-from tests.test_automation_runtime_effect import EffectFixture
 from tests.test_automation_docker_io import outer, inner
 
 
-class GuardedBootstrapViewsTests(EffectFixture, unittest.TestCase):
-    flow = start_fixture.GuardedStartTests.flow
-    run_flow = start_fixture.GuardedStartTests.run_flow
-
+class GuardedBootstrapViewsFixture(GuardedStartFixture):
     def setUp(self):
         views_fixture.ManagedObservationTests.setUp(self)
         self.config['layers'][1]['name']['file']='/rnr/home/config.toml'
@@ -36,7 +32,7 @@ class GuardedBootstrapViewsTests(EffectFixture, unittest.TestCase):
             policy=replace(policy,files=files)
             return replace(spec,config_manifest_digest=cs.runtime_config_manifest_digest(policy)),policy
         with patch.object(policy_fixture.SupervisedPolicyTests,'recipe',matching):
-            guard_fixture.ReceiverGuardTests.setUp(self)
+            guard_fixture.ReceiverGuardFixture.setUp(self)
 
     def endpoint(self, request, *, timeout=1.0):
         left,peer=ipc.socket_pair();self.addCleanup(peer.close)
@@ -62,6 +58,8 @@ class GuardedBootstrapViewsTests(EffectFixture, unittest.TestCase):
         self.assertTrue(hasattr(server,'_bootstrap_views'),'same-stream bootstrap views missing')
         return server._bootstrap_views(self.bundle if bundle is None else bundle)
 
+
+class GuardedBootstrapViewsTests(GuardedBootstrapViewsFixture, unittest.TestCase):
     def test_complete_fixed_probe_returns_only_validated_digest_data(self):
         server,stream,wire=self.prepared_flow();before=len(wire.sent)
         result=self.probe(server)

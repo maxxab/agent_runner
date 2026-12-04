@@ -8,15 +8,11 @@ from unittest.mock import patch
 from automation import control_store as cs
 from automation import control_runtime_channel as ipc
 from automation import control_runtime_receiver as receiver
-from tests.test_automation_runtime_dispatch import DispatchStoreTests
+from tests.dispatch_store_fixture import DispatchStoreFixture
 from tests.control_bootstrap_fixtures import H
 
 
-class RuntimeReceiverTests(unittest.TestCase):
-    setUp = DispatchStoreTests.setUp
-    open_store = DispatchStoreTests.open_store
-    call = DispatchStoreTests.call
-    action = DispatchStoreTests.action
+class RuntimeReceiverTests(DispatchStoreFixture, unittest.TestCase):
 
     def endpoint(self):
         left, peer = ipc.socket_pair()

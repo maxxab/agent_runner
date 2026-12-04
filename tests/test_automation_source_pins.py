@@ -10,9 +10,9 @@ from unittest.mock import patch
 class SourcePinTests(unittest.TestCase):
     def setUp(self):
         from automation import control_runtime_source_pins as pins
-        from tests.test_automation_launch_data import LaunchDataTests
+        from tests.test_automation_launch_data import LaunchDataFixture
         from automation import control_store as cs
-        fixture=LaunchDataTests();fixture.setUp()
+        fixture=LaunchDataFixture();fixture.setUp()
         self.p=pins;self.origin=fixture.origin;self.raw=cs.canonical(fixture.doc).encode()
         self.data=fixture.decode();self.files={f.source:f for f in self.data.files}
         self.paths={};self.closed=[];self.flags=[];self.stats={};self.mode=None;self.expired=False

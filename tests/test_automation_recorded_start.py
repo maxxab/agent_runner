@@ -6,11 +6,11 @@ from concurrent.futures import Future
 from automation import control_store as cs
 from automation import control_docker_io as io
 from automation import control_runtime_receiver as rx
-from tests.test_automation_recorded_create import RecordedCreateTests
+from tests import test_automation_recorded_create as recorded_create
 from tests.test_automation_docker_io import Wire,outer,inner
 from tests.test_automation_guarded_start import HEAD
 
-class RecordedStartTests(RecordedCreateTests):
+class RecordedStartFixture:
     def endpoint(self,request,**kwargs):
         server,peer=super().endpoint(request,**kwargs)
         self.management_peer=peer
@@ -31,6 +31,8 @@ class RecordedStartTests(RecordedCreateTests):
         self.addCleanup(attach.close);self.addCleanup(start.close)
         return server,attach,start,aw,sw,request
 
+
+class RecordedStartTests(RecordedStartFixture, recorded_create.RecordedCreateTests):
     def test_result_keeps_same_stream_pending_and_original_request(self):
         server,attach,start,aw,sw,request=self.start_flow()
         pending=server._pending

@@ -3,9 +3,9 @@ import copy,unittest
 from tests import test_automation_runtime_docker_recipe as fixtures
 
 class RunningInspectionTests(unittest.TestCase):
-    setUp=fixtures.DockerRecipeTests.setUp
-    compile=fixtures.DockerRecipeTests.compile
-    inspect=fixtures.DockerRecipeTests.inspect
+    setUp=fixtures.DockerRecipeFixture.setUp
+    compile=fixtures.DockerRecipeFixture.compile
+    inspect=fixtures.DockerRecipeFixture.inspect
 
     def running(self):
         value=self.inspect()

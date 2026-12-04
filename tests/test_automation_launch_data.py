@@ -9,7 +9,7 @@ from automation import control_runtime_clock as clock
 from automation.control_runtime_seal import _DESTINATIONS
 
 
-class LaunchDataTests(unittest.TestCase):
+class LaunchDataFixture:
     def setUp(self):
         from automation import control_runtime_launch_data as data
         self.data=data
@@ -30,6 +30,8 @@ class LaunchDataTests(unittest.TestCase):
     def decode(self,doc=None):
         return self.data._decode_launch(cs.canonical(self.doc if doc is None else doc).encode(),self.origin)
 
+
+class LaunchDataTests(LaunchDataFixture, unittest.TestCase):
     def test_v2_generation_uses_only_externally_selected_root_paths(self):
         self.doc.update(version=2,asset_root='f'*64)
         result=self.decode()

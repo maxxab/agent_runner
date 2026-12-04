@@ -1,17 +1,12 @@
 """One Store-owned receiving claim; no effect execution or runtime launch."""
 from dataclasses import replace
 import unittest
-from tests.test_automation_runtime_dispatch import DispatchStoreTests
+from tests.dispatch_store_fixture import DispatchStoreFixture
 from automation import control_store as cs
 from tests.control_bootstrap_fixtures import H
 
 
-class RuntimeClaimTests(unittest.TestCase):
-    setUp = DispatchStoreTests.setUp
-    open_store = DispatchStoreTests.open_store
-    call = DispatchStoreTests.call
-    action = DispatchStoreTests.action
-    created = DispatchStoreTests.created
+class RuntimeClaimTests(DispatchStoreFixture, unittest.TestCase):
 
     def claim(self, request):
         return self.call('runtime_claim', request)

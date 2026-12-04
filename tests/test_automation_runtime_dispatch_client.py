@@ -11,15 +11,11 @@ from unittest.mock import patch
 from automation import control_runtime_channel as ipc
 from automation import control_runtime_dispatch as dispatch
 from automation import control_store as cs
-from tests import test_automation_runtime_dispatch as fixtures
+from tests.dispatch_store_fixture import DispatchStoreFixture
 from tests.control_bootstrap_fixtures import H
 
 
-class DispatchClientTests(unittest.TestCase):
-    setUp = fixtures.DispatchStoreTests.setUp
-    open_store = fixtures.DispatchStoreTests.open_store
-    call = fixtures.DispatchStoreTests.call
-    action = fixtures.DispatchStoreTests.action
+class DispatchClientTests(DispatchStoreFixture, unittest.TestCase):
     def client(self):
         left, right = ipc.socket_pair()
         self.addCleanup(right.close)
@@ -223,15 +219,11 @@ class DispatchClientTests(unittest.TestCase):
         self.assertFalse(self.call('snapshot')['runtime_allocations'][0]['released'])
 
 
-from tests import test_automation_runtime_result as result_fixtures
-from tests.test_automation_runtime_effect import EffectFixture
+from tests.test_automation_runtime_result import ResultStoreFixture
 
 
-class GuardedDispatchClientTests(EffectFixture, unittest.TestCase):
+class GuardedDispatchClientTests(ResultStoreFixture, unittest.TestCase):
     """Real guarded Store/readback; producer observations remain synthetic."""
-    setUp = result_fixtures.RuntimeEffectResultTests.setUp
-    open = result_fixtures.RuntimeEffectResultTests.open
-    observed = result_fixtures.RuntimeEffectResultTests.observed
 
     def queued_protected_result(self):
         left, peer = ipc.socket_pair()
