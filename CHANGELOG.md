@@ -45,6 +45,10 @@
 - **git:** share controlled read command setup ([e18ee7644191](https://github.com/maxxab/agent_runner/commit/e18ee76441916706a74aed1568a2d4d28590b580))
 - **journals:** share normalized record and JSON handling ([d7c6091f0b60](https://github.com/maxxab/agent_runner/commit/d7c6091f0b60987c95d0aa827d5090855054b34c))
 - **native:** reuse preparer transitions and cleanup ([cc67b35ff04e](https://github.com/maxxab/agent_runner/commit/cc67b35ff04e184ba7ec517ccb907fd85af5d620))
+- **tests:** remove duplicate unittest discovery ([69ffb68a5c13](https://github.com/maxxab/agent_runner/commit/69ffb68a5c1371387698f62fe39f00213de78b55))
+- **tests:** share journal and Store fixtures ([439560d2e814](https://github.com/maxxab/agent_runner/commit/439560d2e81472852d0008dce3b651b054f1f2fb))
+- **tests:** share native fixture build and execution ([6a2e5b5b5d84](https://github.com/maxxab/agent_runner/commit/6a2e5b5b5d848289569d87fbfb3e247ca2487b2a))
+- **tests:** simplify package verification fixtures ([8e67bc35379e](https://github.com/maxxab/agent_runner/commit/8e67bc35379ed3631f45e5180ebc49ea1693ada3))
 
 ### Documentation
 
@@ -75,6 +79,7 @@
 - **runner:** clarify current architecture and operating guides ([f78119274bda](https://github.com/maxxab/agent_runner/commit/f78119274bdafbb723a8b6023b46de1b9d38c216))
 - **release:** record the first Agent Runner PyPI upload ([b5a5e98c703c](https://github.com/maxxab/agent_runner/commit/b5a5e98c703cdee18bfca478068c93601ab5d73e))
 - **setup:** update standalone verification guidance ([90664a647ffb](https://github.com/maxxab/agent_runner/commit/90664a647ffb84364d03ea15124127d2911c390f))
+- **tests:** plan phased test system refactor ([270819ff219a](https://github.com/maxxab/agent_runner/commit/270819ff219ad4d24e92fbb9a20b105c600e407a))
 
 ### Testing
 
