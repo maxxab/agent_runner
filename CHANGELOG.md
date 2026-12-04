@@ -24,6 +24,7 @@
 - **runtime:** require explicit finite provider retry controls ([6ce2f59d96c9](https://github.com/maxxab/agent_runner/commit/6ce2f59d96c98ef452facf271ea28a9940b82f23))
 - **runner:** retain post-failure input clock evidence ([d9e98cfacc65](https://github.com/maxxab/agent_runner/commit/d9e98cfacc65f21212241ef88fc3dc8fdf887c55))
 - **supervised:** pass explicit requested model settings ([5bd865c70b22](https://github.com/maxxab/agent_runner/commit/5bd865c70b2231670b4b5f793fd9144e57f0445d))
+- **setup:** recover from interrupted environment creation ([56ff50fc6af0](https://github.com/maxxab/agent_runner/commit/56ff50fc6af0b9249d550f5455a182a6b678a84b))
 
 ### Security
 
@@ -84,6 +85,7 @@
 ### Testing
 
 - **receiver:** allow store scheduling in malformed response check ([e1df77313fbc](https://github.com/maxxab/agent_runner/commit/e1df77313fbc59688e1ce9ec4b5a6416f138c7eb))
+- **packaging:** require assertions for installation checks ([129fae92024c](https://github.com/maxxab/agent_runner/commit/129fae92024c7e2299d9290905f5eba9a1e8ea97))
 
 ### Build System
 
