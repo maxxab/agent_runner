@@ -81,6 +81,7 @@
 - **release:** record the first Agent Runner PyPI upload ([b5a5e98c703c](https://github.com/maxxab/agent_runner/commit/b5a5e98c703cdee18bfca478068c93601ab5d73e))
 - **setup:** update standalone verification guidance ([90664a647ffb](https://github.com/maxxab/agent_runner/commit/90664a647ffb84364d03ea15124127d2911c390f))
 - **tests:** plan phased test system refactor ([270819ff219a](https://github.com/maxxab/agent_runner/commit/270819ff219ad4d24e92fbb9a20b105c600e407a))
+- **release:** record PyPI publication of 0.1.0rc8 ([fa8b83e2e248](https://github.com/maxxab/agent_runner/commit/fa8b83e2e2488702c65640f719072b04c97ddcd0))
 
 ### Testing
 
