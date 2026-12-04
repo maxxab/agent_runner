@@ -291,6 +291,8 @@ def check_consumers(root, uv, wheel, distribution, version):
 
 
 def main():
+    if not __debug__:
+        raise SystemExit('The installation check requires Python assertions to be enabled.')
     wheel = Path(sys.argv[1]).resolve(strict=True)
     metadata = tomllib.loads((Path(__file__).resolve().parents[1] / 'pyproject.toml').read_text())['project']
     distribution, version = metadata['name'], metadata['version']
