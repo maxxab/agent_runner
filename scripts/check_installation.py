@@ -1,4 +1,5 @@
 """Check a local wheel in opted-in disposable consumers, never run native artifacts."""
+from functools import partial
 from pathlib import Path
 import hashlib
 import json
@@ -20,6 +21,19 @@ class Consumer(NamedTuple):
     python: Path
     cli: Path
     configuration: bytes
+
+
+def create_project(run, root, name, *git_options):
+    project = root / name
+    project.mkdir()
+    run(['git', 'init', '-q', *git_options], cwd=project)
+    return project
+
+
+def commit_fixture(run, project, message, *paths):
+    run(['git', 'add', *paths], cwd=project)
+    run(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Disposable Consumer',
+         '-c', 'user.email=consumer@example.invalid', 'commit', '-qm', message], cwd=project)
 
 
 def check_archive(wheel):
@@ -101,8 +115,7 @@ else:
 
 
 def check_consumer(run, root, env, uv, wheel, distribution, version, index):
-    project = root / f'project{index}'
-    project.mkdir()
+    project = create_project(run, root, f'project{index}', '--initial-branch=main')
     private = root / f'operator{index}'
     private.mkdir(mode=0o700)
     runner = project / '.agent-runner'
@@ -126,19 +139,18 @@ import tools.runner_idle_notifications
     for command in ('issues', 'work'):
         run([cli, command, '--help'])
     run([python, '-I', '-m', 'automation', '--help'])
-    run(['git', 'init', '-q', '--initial-branch=main', project])
     (project / '.gitignore').write_text('.agent-runner/venv/\n.agent-runner/logs/\n.agent-runner/state/\n')
     (project / 'docs').mkdir()
     (project / 'docs/prd.md').write_text('Disposable installation fixture only.\n')
+    config_path = '.agent-runner/automation.json'
     config = dict(schema_version=1, repository=f'fixture/project{index}',
                   target_branch='main', runner_host=socket.gethostname(),
                   approvers=['maintainer'], documents=['docs/prd.md'], required_checks=['unit'],
                   selection=dict(labels=['ready'], priorities=['high','normal'],max_candidates=1))
     raw = (json.dumps(config) + '\n').encode()
-    (runner / 'automation.json').write_bytes(raw)
-    run(['git','add','.gitignore','.agent-runner/automation.json','docs/prd.md'],cwd=project)
-    run(['git','-c','core.hooksPath=/dev/null','-c','user.name=Disposable Consumer',
-         '-c','user.email=consumer@example.invalid','commit','-qm','test: configure disposable consumer'],cwd=project)
+    (project / config_path).write_bytes(raw)
+    commit_fixture(run, project, 'test: configure disposable consumer',
+                   '.gitignore', config_path, 'docs/prd.md')
     run(['git', 'remote', 'add', 'origin', f'https://github.com/fixture/project{index}.git'], cwd=project)
     revision = run(['git','rev-parse','HEAD'],cwd=project).strip()
     record = dict(schema_version=1,repository=config['repository'],base_revision=revision,
@@ -164,18 +176,14 @@ import tools.runner_idle_notifications
     # A pinned but invalid committed configuration also fails closed.
     invalid_raw = dict(config, selection=dict(config['selection'], max_candidates=0))
     bad_bytes = json.dumps(invalid_raw).encode()
-    (runner / 'automation.json').write_bytes(bad_bytes)
-    run(['git','add','.agent-runner/automation.json'],cwd=project)
-    run(['git','-c','core.hooksPath=/dev/null','-c','user.name=Disposable Consumer',
-         '-c','user.email=consumer@example.invalid','commit','-qm','test: pin invalid disposable configuration'],cwd=project)
+    (project / config_path).write_bytes(bad_bytes)
+    commit_fixture(run, project, 'test: pin invalid disposable configuration', config_path)
     invalid_record = dict(record, base_revision=run(['git','rev-parse','HEAD'],cwd=project).strip(),
                           config_sha256=hashlib.sha256(bad_bytes).hexdigest())
     invalid.write_text(json.dumps(invalid_record))
     run([cli,'doctor','--project',project,'--enrollment',invalid],expected=2)
-    (runner / 'automation.json').write_bytes(raw)
-    run(['git','add','.agent-runner/automation.json'],cwd=project)
-    run(['git','-c','core.hooksPath=/dev/null','-c','user.name=Disposable Consumer',
-         '-c','user.email=consumer@example.invalid','commit','-qm','test: restore valid disposable configuration'],cwd=project)
+    (project / config_path).write_bytes(raw)
+    commit_fixture(run, project, 'test: restore valid disposable configuration', config_path)
     # Unsupported startup leaves no service/state; advisory diagnostics still work.
     run([cli,'run','--project',project,'--enrollment',enrollment],expected=2)
     assert not (runner / 'state').exists()
@@ -217,6 +225,7 @@ def check_setup(run, root, uv, wheel, env, version):
         executable.chmod(0o700)
     setup_env = dict(env, HOME=str(home), UV_CACHE_DIR=str(cache),
                      PATH=str(no_work) + os.pathsep + env['PATH'])
+    setup_run = partial(run, environment=setup_env)
     command = [uv, '--no-config', '--no-managed-python', '--offline', 'tool', 'run',
                '--python', sys.executable, '--from', wheel, 'agent-runner', 'setup',
                '--project', '.', '--wheel', wheel]
@@ -225,31 +234,28 @@ def check_setup(run, root, uv, wheel, env, version):
         bundled = archive.read('automation/skills/agent-runner/SKILL.md')
     environments = []
     for index in range(2):
-        project = root / f'standalone{index}'
-        project.mkdir()
-        run(['git', 'init', '-q'], cwd=project, environment=setup_env)
-        before = run(['git', 'status', '--porcelain', '--untracked-files=no'],
-                     cwd=project, environment=setup_env)
-        output = run(command, cwd=project, environment=setup_env)
+        project = create_project(setup_run, root, f'standalone{index}')
+        status = ['git', 'status', '--porcelain', '--untracked-files=no']
+        before = setup_run(status, cwd=project)
+        output = setup_run(command, cwd=project)
         environment = project / '.agent-runner/venv'
         environments.append(environment)
         assert str(environment / 'bin/agent-runner') in output and str(skill) in output
         assert set((project / '.agent-runner').iterdir()) == {environment}
-        assert run(['git', 'status', '--porcelain', '--untracked-files=no'],
-                   cwd=project, environment=setup_env) == before
-        installed = run([environment / 'bin/python', '-I', '-c',
-                         'from importlib.metadata import version; '
-                         'print(version("maxxab-agent-runner"))'], environment=setup_env)
+        assert setup_run(status, cwd=project) == before
+        installed = setup_run([environment / 'bin/python', '-I', '-c',
+                               'from importlib.metadata import version; '
+                               'print(version("maxxab-agent-runner"))'])
         assert installed.strip() == version
         assert skill.read_bytes() == bundled and not skill.is_symlink()
         if index == 0:
             skill_identity = skill.stat().st_ino
-            run(command, cwd=project, environment=setup_env)
+            setup_run(command, cwd=project)
         assert skill.stat().st_ino == skill_identity
     shutil.rmtree(environments[0])
     shutil.rmtree(cache)
     assert skill.stat().st_ino == skill_identity and skill.read_bytes() == bundled
-    run([environments[1] / 'bin/agent-runner', '--help'], environment=setup_env)
+    setup_run([environments[1] / 'bin/agent-runner', '--help'])
     assert not marker.exists() and not (home / 'development-standards').exists()
 
 

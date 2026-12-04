@@ -113,18 +113,48 @@ no data. Existing historical records stay preserved.
 
 ## Repeatable local checks
 
-From the runner source checkout:
+Run the checks for the boundary you changed from the runner source checkout.
+Keep `-s tests` when filtering by filename so discovery resolves the shared
+fixtures the same way as the full suite.
 
 ```sh
+# Standalone setup and its user skill
+python3 -B -m unittest discover -s tests -p 'test_setup.py' -v
+# Fresh issue selection and work
 python3 -B -m unittest discover -s tests -p 'test_automation_fresh*.py' -v
+# Duplicate unittest discovery
+python3 -B -m unittest discover -s tests -p 'test_discovery.py' -v
+# Native Python drivers and their C fixtures
+python3 -B -m unittest discover -s tests -p 'test_automation_native*.py' -v
+```
+
+Run the fresh CLI cases on a host that permits abstract Unix sockets for the
+live lock. The native drivers require a C compiler and enforce their own host
+prerequisites.
+
+Keep reusable Python fixtures in `tests/` as helpers or fixture-only classes.
+Store and journal setup live in `tests/dispatch_store_fixture.py` and
+`tests/sqlite_journal_fixture.py`. Keep C fixture sources and shared headers in
+`tests/native/`, with their Python drivers in `tests/`. The drivers share
+`tests/native_fixture.py` for common compiler invocation and cleanup. The C
+fixtures exercise substituted or abort-only paths.
+
+For the installed-package check, build a fresh local wheel and pass it to the
+verification script:
+
+```sh
 uv build
 python3 -B scripts/check_installation.py dist/maxxab_agent_runner-0.1.0rc8-py3-none-any.whl
 ```
 
-The fixtures cover issue listing, selection by number and priority, separate
-approval, rejection after input changes, byte-for-byte index preservation,
-ephemeral subprocess arguments, ordered checks and uncertainty after execution.
-The wheel check exercises standalone setup in disposable consumers and compiles
-native artifacts for packaging verification.
+The installation check inspects wheel contents, exercises installed CLI and
+standalone setup in disposable Git projects, verifies that the user skill
+survives removal of a project environment and the setup cache, and builds the
+packaged native artifacts without executing them. Its consumer helpers live in
+`scripts/check_installation.py`. The full [package workflow](../.github/workflows/package.yml)
+runs unittest discovery and strict distribution metadata checks, compares the
+release wheel with one rebuilt from the source archive using
+`scripts/check_release.py`, and runs the installation check on both wheels.
+
 Use the [historical release record](releases/2026-11-25-supervised-first-release.md)
 for the earlier stateful trial and recovery evidence.
