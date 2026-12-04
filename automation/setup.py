@@ -125,7 +125,14 @@ def install(project, wheel=None):
     if not environment.exists():
         environment.parent.mkdir(exist_ok=True)
         environment.mkdir()
-        venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
+        try:
+            venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
+        except BaseException as error:
+            try:
+                shutil.rmtree(environment)
+            except OSError as cleanup_error:
+                error.add_note(f"Could not remove incomplete environment: {cleanup_error}")
+            raise
     python = environment / "bin" / "python"
     cli = environment / "bin" / "agent-runner"
     command = [uv, "--no-config", "--no-python-downloads", "pip", "install",
