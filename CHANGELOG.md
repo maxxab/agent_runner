@@ -74,6 +74,7 @@
 - **runner:** document verified local commits ([97bc0ad501c5](https://github.com/maxxab/agent_runner/commit/97bc0ad501c5bcd0a20780a9f4b419c6da9a3101))
 - **runner:** clarify current architecture and operating guides ([f78119274bda](https://github.com/maxxab/agent_runner/commit/f78119274bdafbb723a8b6023b46de1b9d38c216))
 - **release:** record the first Agent Runner PyPI upload ([b5a5e98c703c](https://github.com/maxxab/agent_runner/commit/b5a5e98c703cdee18bfca478068c93601ab5d73e))
+- **setup:** update standalone verification guidance ([90664a647ffb](https://github.com/maxxab/agent_runner/commit/90664a647ffb84364d03ea15124127d2911c390f))
 
 ### Testing
 
