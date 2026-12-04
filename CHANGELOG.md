@@ -90,6 +90,7 @@
 - **ci:** report native bootstrap symbol timeout diagnostics ([498d2fb3ab41](https://github.com/maxxab/agent_runner/commit/498d2fb3ab4180ed10cca9bb40a5a5669813eab6))
 - **ci:** inspect bootstrap symbols with readelf ([fb063aa3e001](https://github.com/maxxab/agent_runner/commit/fb063aa3e001ff1268f2f97fbff4966759bcc4af))
 - **receiver:** allow scheduling time for successful create ([9dc06efe71be](https://github.com/maxxab/agent_runner/commit/9dc06efe71becbfd116fed18e7639474e081cf49))
+- **ci:** use readelf for every native symbol check ([01b0571250de](https://github.com/maxxab/agent_runner/commit/01b0571250dee5c56d7376372f0fca146d157930))
 
 ### Build System
 
