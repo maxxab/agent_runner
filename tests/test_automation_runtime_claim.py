@@ -70,7 +70,7 @@ class RuntimeClaimTests(DispatchStoreFixture, unittest.TestCase):
         request = self.action('create')
         self.claim(request)
         self.store.close()
-        self.open_store()
+        self.open_store(self.addCleanup)
         with self.assertRaises(ValueError):
             self.claim(request)
         inspection = self.action('inspect')

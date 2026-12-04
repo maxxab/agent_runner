@@ -45,6 +45,37 @@ class SupervisedStateTests(unittest.TestCase):
     def state_root(self):
         return self.home / ".local/state/agent-runner/supervised-v1"
 
+    def fail_state_directory_sync(self, state):
+        real_fsync = os.fsync
+
+        def fail(fd):
+            if fd == state._state_fd:
+                raise OSError("fixture state sync failure")
+            return real_fsync(fd)
+
+        return patch.object(self.module().os, "fsync", side_effect=fail)
+
+    def fail_guard_restoration(self):
+        module = self.module()
+        real_write = module._write_new
+
+        def fail(parent, name, value):
+            if name == "unresolved.json":
+                raise OSError("fixture guard restoration failure")
+            return real_write(parent, name, value)
+
+        return patch.object(module, "_write_new", side_effect=fail)
+
+    def fail_prepared_clearance_unlink(self):
+        real_unlink = os.unlink
+
+        def fail(name, *args, **kwargs):
+            if name.startswith("clearance-prepared-"):
+                raise OSError("fixture unlink failure")
+            return real_unlink(name, *args, **kwargs)
+
+        return patch.object(self.module().os, "unlink", side_effect=fail)
+
     def test_open_never_initializes_and_init_is_explicit(self):
         with self.assertRaises(ValueError):
             self.open_state()
@@ -153,14 +184,7 @@ class SupervisedStateTests(unittest.TestCase):
         attempt = state.begin(self.captured)
         state.finish(attempt, {"status": "completed", "exit_code": 0})
         self.assertTrue(hasattr(state, "_publish_clearance"), "observer clearance is required")
-        real_fsync = os.fsync
-
-        def fail_state_directory(fd):
-            if fd == state._state_fd:
-                raise OSError("fixture state sync failure")
-            return real_fsync(fd)
-
-        with patch.object(self.module().os, "fsync", side_effect=fail_state_directory):
+        with self.fail_state_directory_sync(state):
             with self.assertRaises(OSError):
                 state._publish_clearance(attempt, reconciliation=False)
         state.close()
@@ -232,14 +256,7 @@ class SupervisedStateTests(unittest.TestCase):
         self.initialize()
         state = self.open_state()
         attempt = state.begin(self.captured)
-        real_fsync = os.fsync
-
-        def fail_state_directory(fd):
-            if fd == state._state_fd:
-                raise OSError("fixture state sync failure")
-            return real_fsync(fd)
-
-        with patch.object(self.module().os, "fsync", side_effect=fail_state_directory):
+        with self.fail_state_directory_sync(state):
             with self.assertRaises(ValueError):
                 state.reconcile(attempt, "operator reviewed the attempt")
         state.reconcile(attempt, "operator reviewed the attempt")
@@ -249,14 +266,7 @@ class SupervisedStateTests(unittest.TestCase):
         self.initialize()
         state = self.open_state()
         attempt = state.begin(self.captured)
-        real_unlink = os.unlink
-
-        def fail_certificate_unlink(name, *args, **kwargs):
-            if name.startswith("clearance-prepared-"):
-                raise OSError("fixture unlink failure")
-            return real_unlink(name, *args, **kwargs)
-
-        with patch.object(self.module().os, "unlink", side_effect=fail_certificate_unlink):
+        with self.fail_prepared_clearance_unlink():
             with self.assertRaises(OSError):
                 state.reconcile(attempt, "operator reviewed the attempt")
         with self.assertRaises(ValueError):
@@ -269,14 +279,7 @@ class SupervisedStateTests(unittest.TestCase):
         state = self.open_state()
         attempt = state.begin(self.captured)
         state.finish(attempt, {"status": "completed"})
-        real_unlink = os.unlink
-
-        def fail_certificate_unlink(name, *args, **kwargs):
-            if name.startswith("clearance-prepared-"):
-                raise OSError("fixture unlink failure")
-            return real_unlink(name, *args, **kwargs)
-
-        with patch.object(self.module().os, "unlink", side_effect=fail_certificate_unlink):
+        with self.fail_prepared_clearance_unlink():
             with self.assertRaises(OSError):
                 state._publish_clearance(attempt, reconciliation=False)
         self.assertEqual(state.inspect()["clearance"], "uncertain")
@@ -392,14 +395,7 @@ class SupervisedStateTests(unittest.TestCase):
         self.initialize()
         state = self.open_state()
         attempt = state.begin(self.captured)
-        real_fsync = os.fsync
-
-        def fail_state_directory(fd):
-            if fd == state._state_fd:
-                raise OSError("fixture state sync failure")
-            return real_fsync(fd)
-
-        with patch.object(self.module().os, "fsync", side_effect=fail_state_directory):
+        with self.fail_state_directory_sync(state):
             with self.assertRaises(ValueError):
                 state.finish(attempt, {"status": "completed"})
         state.close()
@@ -410,21 +406,7 @@ class SupervisedStateTests(unittest.TestCase):
         self.initialize()
         state = self.open_state()
         attempt = state.begin(self.captured)
-        module = self.module()
-        real_fsync, real_write = os.fsync, module._write_new
-
-        def fail_state_directory(fd):
-            if fd == state._state_fd:
-                raise OSError("fixture state sync failure")
-            return real_fsync(fd)
-
-        def fail_restore(parent, name, value):
-            if name == "unresolved.json":
-                raise OSError("fixture guard restoration failure")
-            return real_write(parent, name, value)
-
-        with patch.object(module.os, "fsync", side_effect=fail_state_directory), \
-             patch.object(module, "_write_new", side_effect=fail_restore):
+        with self.fail_state_directory_sync(state), self.fail_guard_restoration():
             with self.assertRaisesRegex(ValueError, "could not durably record"):
                 state.finish(attempt, {"status": "completed"})
         state.close()
@@ -435,21 +417,7 @@ class SupervisedStateTests(unittest.TestCase):
         self.initialize()
         state = self.open_state()
         attempt = state.begin(self.captured)
-        module = self.module()
-        real_fsync, real_write = os.fsync, module._write_new
-
-        def fail_state_directory(fd):
-            if fd == state._state_fd:
-                raise OSError("fixture state sync failure")
-            return real_fsync(fd)
-
-        def fail_restore(parent, name, value):
-            if name == "unresolved.json":
-                raise OSError("fixture guard restoration failure")
-            return real_write(parent, name, value)
-
-        with patch.object(module.os, "fsync", side_effect=fail_state_directory), \
-             patch.object(module, "_write_new", side_effect=fail_restore):
+        with self.fail_state_directory_sync(state), self.fail_guard_restoration():
             with self.assertRaises(ValueError):
                 state.finish(attempt, {"status": "completed"})
         state.close()

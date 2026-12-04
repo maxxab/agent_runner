@@ -5,12 +5,18 @@ import automation.control_store as cs
 H = '1' * 64
 
 
+def repacket(packet, **changes):
+    result = replace(packet, **changes)
+    data = cs.asdict(result)
+    data.pop('packet_digest')
+    return replace(result, packet_digest=cs.record_digest(data))
+
+
 def packet_spec_policy(assignment='owner', role='owner'):
     key = cs.OwnerKey('run', assignment, 1, 1, 'c-' + assignment, 'g-' + assignment, role)
     packet = cs.TaskPacket(key, H, H, H, (cs.ResourceClaim('source-' + assignment, 1, 'rw'),),
                            H, 'workspace-' + assignment, 5, 8)
-    data = cs.asdict(packet); data.pop('packet_digest')
-    packet = replace(packet, packet_digest=cs.record_digest(data))
+    packet = repacket(packet)
     facts = tuple(cs.PolicyFact(name, 'synthetic_verified', 'fixture', H) for name in sorted(cs.POLICY_FACTS))
     spec = cs.BootstrapSpec(packet, H, H, H, H, 'synthetic', 'fake', 'medium', 100,
         '/home/runtime', '/', 'unix', 'linux', 'fixture', 'fixture-cli', 'user', H, H, facts)
@@ -33,10 +39,8 @@ def registered_session(store, assignment='owner', role='main', *, connection=Non
     packet, spec, policy = packet_spec_policy(assignment, role)
     key = replace(packet.key, connection=connection or packet.key.connection,
                   generation=generation or packet.key.generation)
-    packet = replace(packet, key=key, workspace=workspace or packet.workspace, candidate=candidate or H,
-                     commands=commands or store.run.commands, turns=turns or store.run.turns)
-    payload = cs.asdict(packet); payload.pop('packet_digest')
-    packet = replace(packet, packet_digest=cs.record_digest(payload))
+    packet = repacket(packet, key=key, workspace=workspace or packet.workspace, candidate=candidate or H,
+                      commands=commands or store.run.commands, turns=turns or store.run.turns)
     config = {'model':store.policy.model, 'model_provider':'fake', 'model_reasoning_effort':store.policy.effort,
               'approval_policy':'never', 'approvals_reviewer':'user', 'sandbox_mode':'danger-full-access'}
     provenance = {'layers':[], 'origins':{}}

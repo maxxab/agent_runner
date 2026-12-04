@@ -117,7 +117,7 @@ class DispatchStoreTests(DispatchStoreFixture, unittest.TestCase):
     def test_restart_never_reissues_positive_authority(self):
         self.action('create')
         self.store.close()
-        self.open_store()
+        self.open_store(self.addCleanup)
         with self.assertRaises(ValueError):
             self.action('create')
         self.action('inspect')

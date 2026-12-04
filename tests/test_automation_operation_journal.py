@@ -5,8 +5,9 @@ import json
 from pathlib import Path
 import sqlite3
 import sys
-import tempfile
 import unittest
+
+from tests.sqlite_journal_fixture import SQLiteJournalFixture
 
 
 def intent(request='r1', action='publish', **changes):
@@ -28,20 +29,12 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
 
 
-class OperationJournalTests(unittest.TestCase):
+class OperationJournalTests(SQLiteJournalFixture, unittest.TestCase):
     def setUp(self):
         self.assertTrue((Path(__file__).resolve().parents[1]/'automation/operation_journal.py').is_file(),
                         'Operation journal is not implemented')
         self.journal = importlib.import_module('automation.operation_journal')
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.path = Path(self.tmp.name)/'operations.sqlite'
-        self.connection = self.connect()
-
-    def connect(self, **kwargs):
-        c = sqlite3.connect(self.path, timeout=0, **kwargs)
-        self.addCleanup(c.close)
-        return c
+        self.open_journal('operations.sqlite')
 
     def initialize(self):
         self.journal.initialize(self.connection, 'run1')

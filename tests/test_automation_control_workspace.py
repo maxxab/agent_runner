@@ -2,19 +2,13 @@
 import importlib
 import unittest
 from dataclasses import asdict, replace
-from tests.control_bootstrap_fixtures import packet_spec_policy, H
+from tests.control_bootstrap_fixtures import H, packet_spec_policy, repacket
 from automation import control_store as cs
 
 
 def module():
     assert importlib.util.find_spec('automation.control_workspace') is not None, 'workspace boundary missing'
     return importlib.import_module('automation.control_workspace')
-
-
-def repacket(packet, **changes):
-    result = replace(packet, **changes)
-    data = asdict(result); data.pop('packet_digest')
-    return replace(result, packet_digest=cs.record_digest(data))
 
 
 class WorkspaceTests(unittest.TestCase):

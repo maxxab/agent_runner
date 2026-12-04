@@ -294,7 +294,7 @@ class BootstrapStoreTests(unittest.TestCase):
                     self.assertTrue(injected);self.assertFalse(state['assignments']);self.assertEqual(len(state['generation_fences']),1)
 
     def test_reviewer_authorization_is_separate_exact_and_revoked_on_recovery(self):
-        from control_bootstrap_fixtures import packet_spec_policy, H
+        from control_bootstrap_fixtures import H, packet_spec_policy, repacket
         import json
         with tempfile.TemporaryDirectory(dir='/dev/shm') as root:
             path=Path(root)/'db';run=cs.Run(100,5,8,2,2);turn_policy=cs.TurnPolicy('synthetic','medium',4096,16,2048)
@@ -311,10 +311,7 @@ class BootstrapStoreTests(unittest.TestCase):
             call('workspace_freeze',snapshot)
             owner_row=call('snapshot')['workspaces'][0]
             base,review_spec,review_policy=packet_spec_policy('review','reviewer')
-            packet=replace(base,workspace=owner.workspace,candidate=snapshot.manifest_digest,resources=tuple(replace(r,mode='ro') for r in owner.resources))
-            def repacket(value):
-                data=cs.asdict(value);data.pop('packet_digest');return replace(value,packet_digest=cs.record_digest(data))
-            packet=repacket(packet)
+            packet=repacket(base,workspace=owner.workspace,candidate=snapshot.manifest_digest,resources=tuple(replace(r,mode='ro') for r in owner.resources))
             def authorize(value,**changes):
                 data=dict(packet=cs.asdict(value),snapshot_id=snapshot.id,snapshot_digest=cs.record_digest(snapshot));data.update(changes)
                 return cs.ReviewerReadAuthorization(cs.record_digest(data),value,data['snapshot_id'],data['snapshot_digest'])

@@ -4,8 +4,9 @@ import importlib
 import json
 from pathlib import Path
 import sqlite3
-import tempfile
 import unittest
+
+from tests.sqlite_journal_fixture import SQLiteJournalFixture
 
 
 def run(**changes):
@@ -27,20 +28,12 @@ def canonical(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'))
 
 
-class HoldJournalTests(unittest.TestCase):
+class HoldJournalTests(SQLiteJournalFixture, unittest.TestCase):
     def setUp(self):
         self.assertTrue((Path(__file__).resolve().parents[1]/'automation/hold_journal.py').is_file(),
                         'Hold journal is not implemented')
         self.journal = importlib.import_module('automation.hold_journal')
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.path = Path(self.tmp.name)/'holds.sqlite'
-        self.connection = self.connect()
-
-    def connect(self, **kwargs):
-        connection = sqlite3.connect(self.path, timeout=0, **kwargs)
-        self.addCleanup(connection.close)
-        return connection
+        self.open_journal('holds.sqlite')
 
     def initialize(self):
         self.journal.initialize(self.connection, run())

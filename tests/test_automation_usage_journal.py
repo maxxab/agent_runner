@@ -5,28 +5,20 @@ import json
 from pathlib import Path
 import sqlite3
 import sys
-import tempfile
 import unittest
 
 from test_automation_accounting import event, stream, MAXIMUM
+from tests.sqlite_journal_fixture import SQLiteJournalFixture
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class JournalTests(unittest.TestCase):
+class JournalTests(SQLiteJournalFixture, unittest.TestCase):
     def setUp(self):
         self.assertTrue((ROOT/'automation/usage_journal.py').is_file(),
                         'SQLite observation journal is not implemented')
         self.journal = importlib.import_module('automation.usage_journal')
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.path = Path(self.tmp.name)/'observations.sqlite'
-        self.connection = self.connect()
-
-    def connect(self, **kwargs):
-        connection = sqlite3.connect(self.path, timeout=0, **kwargs)
-        self.addCleanup(connection.close)
-        return connection
+        self.open_journal('observations.sqlite')
 
     def initialize(self, expected=None):
         self.journal.initialize(self.connection, [stream()] if expected is None else expected)
@@ -319,7 +311,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.report()['observed_tokens'], 2)
 
     def test_shared_cache_dirty_observation_cannot_enter_a_journal_report(self):
-        uri = f'file:{self.tmp.name}/shared?mode=memory&cache=shared'
+        uri = f'file:{self.path.parent}/shared?mode=memory&cache=shared'
         writer = sqlite3.connect(uri, uri=True, timeout=0)
         reader = sqlite3.connect(uri, uri=True, timeout=0)
         self.addCleanup(writer.close)
