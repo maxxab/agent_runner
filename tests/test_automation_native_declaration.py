@@ -5,9 +5,9 @@ import json
 import os
 import random
 import shutil
-import subprocess
-import tempfile
 import unittest
+
+from tests.native_fixture import compile_fixture, fixture_executable, run_fixture
 from automation import control_store as cs
 from automation import control_runtime_clock as clock
 from automation import control_runtime_launch_data as launch
@@ -21,13 +21,11 @@ COMPILER = shutil.which('gcc-13') or shutil.which('gcc') or shutil.which('cc')
 class NativeDeclarationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory(prefix='rnr-declaration-fixture-')
-        cls.addClassCleanup(cls.temporary.cleanup)
-        cls.executable = Path(cls.temporary.name)/'fixture'
-        result = subprocess.run([COMPILER, '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2',
+        cls.executable = fixture_executable(cls.enterClassContext, 'rnr-declaration-fixture-')
+        result = compile_fixture(COMPILER, [
             str(ROOT/'tests/native/test_runtime_stage0_launch_declaration.c'),
-            str(ROOT/'automation/native/runtime_stage0_records.c'), '-o', str(cls.executable)],
-            capture_output=True, text=True, timeout=30)
+            str(ROOT/'automation/native/runtime_stage0_records.c')
+        ], cls.executable, text=True, timeout=30)
         if result.returncode:
             raise AssertionError(result.stderr)
 
@@ -51,7 +49,7 @@ class NativeDeclarationTests(unittest.TestCase):
             unit_paths=['/run/systemd/transient', '/etc/systemd/system'])
 
     def native(self, raw):
-        result = subprocess.run([self.executable], input=raw, capture_output=True, timeout=10)
+        result = run_fixture(self.executable, input=raw, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 

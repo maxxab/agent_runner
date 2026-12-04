@@ -2,10 +2,10 @@
 from pathlib import Path
 import platform
 import os
-import tempfile
 import shutil
-import subprocess
 import unittest
+
+from tests.native_fixture import compile_fixture, fixture_executable, run_fixture
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER = shutil.which('gcc-13') or shutil.which('gcc') or shutil.which('cc')
 SUPPORTED = platform.system() == 'Linux' and platform.machine() == 'x86_64'
@@ -14,10 +14,11 @@ class SupervisedClockTests(unittest.TestCase):
     def test_mocked_supervised_clock(self):
         compiler = COMPILER
         self.assertIsNotNone(compiler)
-        temporary = tempfile.TemporaryDirectory(prefix='rnr-supervised-clock-', dir=os.environ.get('RNR_NATIVE_TEST_OUTPUT_DIR'))
-        self.addCleanup(temporary.cleanup)
-        target = Path(temporary.name) / 'mocked-fixture'
-        built = subprocess.run([compiler, '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2', str(ROOT / 'tests/native/test_runtime_stage0_supervised_clock.c'), '-o', str(target)], capture_output=True, timeout=30)
+        target = fixture_executable(self.enterContext, 'rnr-supervised-clock-', 'mocked-fixture',
+            directory=os.environ.get('RNR_NATIVE_TEST_OUTPUT_DIR'))
+        built = compile_fixture(compiler, [
+            str(ROOT / 'tests/native/test_runtime_stage0_supervised_clock.c')
+        ], target, timeout=30)
         self.assertEqual(built.returncode, 0, built.stderr.decode())
-        checked = subprocess.run([str(target)], capture_output=True, timeout=10)
+        checked = run_fixture(target, timeout=10)
         self.assertEqual(checked.returncode, 0, checked.stderr.decode())

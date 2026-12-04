@@ -19,8 +19,17 @@ static void fixture_hex(unsigned char *out,const char *hex)
 {for(int n=0;n<32;++n){unsigned int a=hex[2*n],b=hex[2*n+1];a=a<='9'?a-'0':a-'a'+10;b=b<='9'?b-'0':b-'a'+10;out[n]=(unsigned char)((a<<4)|b);}}
 static void fixture_text(size_t length,size_t offset,const char *value)
 {size_t n=strlen(value);fixture_number(fixture_policy+length,n,4);memcpy(fixture_policy+offset,value,n);}
-static void fixture_policy_setup(unsigned char *installation)
+static void fixture_setup_installation_and_policy(unsigned char installation[448])
 {
+ memset(installation,0,448);
+ memcpy(installation,"RNRI0002",8);installation[8]=2;
+ memset(installation+16,0x11,32);installation[48]=2;
+ fixture_number(installation+80,129,8);fixture_number(installation+88,3,8);
+ memset(installation+96,0xff,32);memset(installation+128,1,272);
+ memset(installation+128,0x11,32);
+ memcpy(installation+200,"11111111-1111-1111-1111-111111111111",36);
+ memset(installation+236,0,4);memset(installation+336,0x11,32);
+
  for(int i=0;i<2;++i){unsigned char *b=i?fixture_manager:fixture_native;
   memset(b,i?'M':'N',1024);memset(b,0,16);memcpy(b,"\177ELF",4);
   b[4]=2;b[5]=1;b[6]=1;fixture_number(b+16,2,2);fixture_number(b+18,62,2);

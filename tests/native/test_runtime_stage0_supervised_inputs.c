@@ -92,8 +92,6 @@ int __wrap_ioctl(int fd,unsigned long request,...)
 }
 static unsigned char installation[448], task[65600];static size_t task_size;
 static jmp_buf exited;
-static void le(unsigned char *p,uint64_t v,int n)
-{for(int i=0;i<n;++i)p[i]=(unsigned char)(v>>(8*i));}
 pid_t __wrap_getpid(void){return owner;}
 pid_t __wrap_gettid(void){return owner;}
 pid_t __wrap_getppid(void){return 100;}
@@ -507,10 +505,10 @@ DENY(pipe2) DENY(pwrite) DENY(umask) DENY(waitpid)
 int main(int argc,char **argv)
 {
  op_model_reset();cg_supervised_pair=1;assert(argc==2);scenario=atoi(argv[1]);if(scenario==18)time_mismatch=1;size_t payload=fread(task+64,1,65536,stdin);assert(payload&&payload<65536);task_size=payload+64;
- memcpy(task,"RNRT0001",8);task[8]=1;memset(task+16,0xaa,16);le(task+32,scenario==2?160000000000LL:190000000000LL,8);le(task+40,payload,4);
- memcpy(installation,"RNRI0002",8);installation[8]=2;installation[16]=1;installation[48]=2;le(installation+80,129,8);le(installation+88,3,8);memset(installation+96,0xff,32);memset(installation+128,1,272);memset(installation+128,0x11,32);memset(installation+400,0,48);memcpy(installation+200,"11111111-1111-1111-1111-111111111111",36);memset(installation+236,0,4);memset(installation+336,0x11,32);
- memset(installation+16,0x11,32);
- fixture_policy_setup(installation);
+ memcpy(task,"RNRT0001",8);task[8]=1;memset(task+16,0xaa,16);
+ fixture_number(task+32,scenario==2?160000000000LL:190000000000LL,8);
+ fixture_number(task+40,payload,4);
+ fixture_setup_installation_and_policy(installation);
  if(scenario==1)installation[200]='2';
  if(scenario==5)installation[96]^=1;
  if(scenario==9)installation[16]^=1;

@@ -2,10 +2,11 @@
 from pathlib import Path
 import platform
 import os
-import tempfile
 import shutil
 import subprocess
 import unittest
+
+from tests.native_fixture import compile_fixture, fixture_executable, run_fixture
 from tests import test_automation_native_declaration as declaration_fixture
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER = shutil.which('gcc-13') or shutil.which('gcc') or shutil.which('cc')
@@ -15,15 +16,14 @@ class SupervisedInputsTests(unittest.TestCase):
     def test_actual_modules_hold_correlate_abandon_and_exit(self):
         cc = COMPILER
         self.assertIsNotNone(cc)
-        temporary = tempfile.TemporaryDirectory(prefix='rnr-supervised-inputs-', dir=os.environ.get('RNR_NATIVE_TEST_OUTPUT_DIR'))
-        self.addCleanup(temporary.cleanup)
-        output = Path(temporary.name) / 'mocked-fixture'
+        output = fixture_executable(self.enterContext, 'rnr-supervised-inputs-', 'mocked-fixture',
+            directory=os.environ.get('RNR_NATIVE_TEST_OUTPUT_DIR'))
         boundary = ('rnr_stage0_capture_project_view rnr_stage0_check_project_view rnr_stage0_abandon_project_view readlinkat getpid gettid getppid getuid getgid geteuid getegid clock_gettime stat open read openat fstat fcntl fgetxattr socket connect getsockopt setsockopt statx fstatfs pread close socketpair sigaction fork prctl send sendmsg poll recvmsg syscall _exit __open_2 __openat_2 __pread_chk chdir chroot dup2 dup3 execve fchdir fchmod fstatat fstatvfs fsync ftruncate getrandom ioctl memfd_create mkdirat mount pipe2 pwrite umask waitpid').split()
-        command = [cc, '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2', '-DRNR_STAGE0_PRIVATE_QUALIFICATION=1', '-I', str(ROOT/'automation/native/libmd'), str(ROOT / 'tests/native/test_runtime_stage0_supervised_inputs.c')]
-        command += [str(ROOT / f'automation/native/runtime_stage0_{name}.c') for name in ('clock', 'launch', 'preparer', 'records', 'admission', 'bootstrap', 'project_view')]
-        command += [str(ROOT/'automation/native/libmd/sha2.c')]
-        command += [f'-Wl,--wrap={name}' for name in boundary] + ['-o', str(output)]
-        built = subprocess.run(command, capture_output=True, timeout=30)
+        arguments = ['-DRNR_STAGE0_PRIVATE_QUALIFICATION=1', '-I', str(ROOT/'automation/native/libmd'), str(ROOT / 'tests/native/test_runtime_stage0_supervised_inputs.c')]
+        arguments += [str(ROOT / f'automation/native/runtime_stage0_{name}.c') for name in ('clock', 'launch', 'preparer', 'records', 'admission', 'bootstrap', 'project_view')]
+        arguments += [str(ROOT/'automation/native/libmd/sha2.c')]
+        arguments += [f'-Wl,--wrap={name}' for name in boundary]
+        built = compile_fixture(cc, arguments, output, timeout=30)
         self.assertEqual(built.returncode, 0, built.stderr.decode())
         # Newly reachable syscall helpers must not escape the external mocks.
         # This check runs before executing the fixture on simulated FD numbers.
@@ -60,5 +60,5 @@ class SupervisedInputsTests(unittest.TestCase):
                 if scenario in (-9, -10, -11):
                     field = {-9: 'tool_digest', -10: 'daemon_digest', -11: 'manager_digest'}[scenario]
                     fixture.doc[field] = 'b'*64
-                checked = subprocess.run([str(output), str(scenario)], input=fixture.encode(), capture_output=True, timeout=10)
+                checked = run_fixture(output, str(scenario), input=fixture.encode(), timeout=10)
                 self.assertEqual(checked.returncode, 0, checked.stderr.decode())

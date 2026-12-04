@@ -547,8 +547,6 @@ static int fake_decode_task(const unsigned char *p,size_t n,struct rnr_stage0_ta
 {return decode_result(2,rnr_stage0_decode_task(p,n,o));}
 static int fake_decode_declaration(const unsigned char *p,size_t n,struct rnr_stage0_launch_declaration *o)
 {return decode_result(3,rnr_stage0_decode_launch_declaration(p,n,o));}
-static void le(unsigned char *p,uint64_t n,int bytes)
-{for(int j=0;j<bytes;++j)p[j]=(unsigned char)(n>>(8*j));}
 static void reset(void)
 {
     memset(mi_live,0,sizeof(mi_live));memset(mi_closed,0,sizeof(mi_closed));mi_seen=mi_fault=mi_late=0;
@@ -564,20 +562,12 @@ static void reset(void)
     atomic_store(&preparer_state,PREPARER_NEW);
     atomic_store(&input_owner_pid,0);
     input_owner=(struct preparer_owner){.fds={-1,-1,-1,-1,-1}};
-    memset(install_raw,0,128);memcpy(install_raw,"RNRI0001",8);install_raw[8]=1;
-    install_raw[16]=1;install_raw[48]=2;install_raw[96]=3;
-    le(install_raw+80,129,8);le(install_raw+88,3,8);
     memset(task_raw,0,66);memcpy(task_raw,"RNRT0001",8);task_raw[8]=1;
-    task_raw[16]=4;le(task_raw+32,123456789,8);task_raw[40]=2;memcpy(task_raw+64,"{}",2);
+    task_raw[16]=4;fixture_number(task_raw+32,123456789,8);task_raw[40]=2;memcpy(task_raw+64,"{}",2);
     bootstrap_calls=bootstrap_bad=0;project_captures=project_checks=project_closes=project_bad=seen_exec_mask=seen_unit_mask=executable_changed_after_bind=cwd_checks=bad_cwd=manager_auth_done=0;
     held_mode=1;held_checks=held_admits=held_binds=0;
-    memcpy(install_raw,"RNRI0002",8);install_raw[8]=2;
-    memset(install_raw+128,1,272);memset(install_raw+128,0x11,32);memset(install_raw+400,0,48);
-    memcpy(install_raw+200,"11111111-1111-1111-1111-111111111111",36);memset(install_raw+236,0,4);
-    memset(install_raw+96,0xff,32);memset(install_raw+336,0x11,32);
-    memset(install_raw+16,0x11,32);
-    fixture_policy_setup(install_raw);
-    memset(task_raw+16,0xaa,16);le(task_raw+40,payload_size,4);
+    fixture_setup_installation_and_policy(install_raw);
+    memset(task_raw+16,0xaa,16);fixture_number(task_raw+40,payload_size,4);
     task_size=64+payload_size;memcpy(task_raw+64,payload,payload_size);
     memset(live,0,sizeof(live));memset(closes,0,sizeof(closes));
     memset(executable_live,0,sizeof(executable_live));memset(executable_closes,0,sizeof(executable_closes));
@@ -1564,7 +1554,7 @@ int main(void)
 
     /* Same fixed reader still accepts legacy128 and preserves its original path. */
     reset();held_mode=0;memcpy(install_raw,"RNRI0001",8);install_raw[8]=1;
-    memset(task_raw+16,0,16);task_raw[16]=4;le(task_raw+40,2,4);memcpy(task_raw+64,"{}",2);task_size=66;
+    memset(task_raw+16,0,16);task_raw[16]=4;fixture_number(task_raw+40,2,4);memcpy(task_raw+64,"{}",2);task_size=66;
     assert(rnr_stage0_prepare_inputs(&e)==0 && prepare_calls==1 && admit_calls==1 && bind_calls==1);
     assert(!held_checks && !held_admits && !held_binds && input_owner.installation.version==1);
     assert(rnr_stage0_prepare_held_inputs(&other)==-1 && !held_admits && !held_checks);

@@ -3,8 +3,9 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
-import tempfile
 import unittest
+
+from tests.native_fixture import compile_fixture, fixture_executable, run_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER = shutil.which('gcc-13') or shutil.which('gcc') or shutil.which('cc')
@@ -14,23 +15,21 @@ SUPPORTED = platform.system() == 'Linux' and platform.machine() == 'x86_64'
 @unittest.skipUnless(SUPPORTED and COMPILER, 'Linux x86_64 and C compiler required')
 class NativeForkTests(unittest.TestCase):
     def compile_and_run(self, fixture, *, linked=False):
-        with tempfile.TemporaryDirectory(prefix='rnr-fork-test-') as directory:
-            output = Path(directory) / 'fixture'
-            command = [COMPILER, '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2']
-            if linked:
-                command += ['-DRNR_STAGE0_PRIVATE_QUALIFICATION=1']
-            command += [str(ROOT / 'tests' / 'native' / fixture)]
-            if linked:
-                command += [str(ROOT / 'automation' / 'native' / name) for name in (
-                    'runtime_stage0_clock.c', 'runtime_stage0_admission.c')]
-            command += ['-o', str(output)]
-            built = subprocess.run(command, capture_output=True, timeout=30, check=False)
-            self.assertEqual(built.returncode, 0, built.stderr.decode(errors='replace'))
-            # The child sees ONLY0..2, including on Python's real spawn route.
-            checked = subprocess.run([str(output)], stdin=subprocess.DEVNULL,
-                                     capture_output=True, close_fds=True, timeout=20,
-                                     env={'LC_ALL': 'C', 'TZ': 'UTC'}, check=False)
-            self.assertEqual(checked.returncode, 0, checked.stderr.decode(errors='replace'))
+        output = fixture_executable(self.enterContext, 'rnr-fork-test-')
+        arguments = []
+        if linked:
+            arguments += ['-DRNR_STAGE0_PRIVATE_QUALIFICATION=1']
+        arguments += [str(ROOT / 'tests' / 'native' / fixture)]
+        if linked:
+            arguments += [str(ROOT / 'automation' / 'native' / name) for name in (
+                'runtime_stage0_clock.c', 'runtime_stage0_admission.c')]
+        built = compile_fixture(COMPILER, arguments, output, timeout=30)
+        self.assertEqual(built.returncode, 0, built.stderr.decode(errors='replace'))
+        # The child sees ONLY0..2, including on Python's real spawn route.
+        checked = run_fixture(output, stdin=subprocess.DEVNULL,
+                                 close_fds=True, timeout=20,
+                                 env={'LC_ALL': 'C', 'TZ': 'UTC'}, check=False)
+        self.assertEqual(checked.returncode, 0, checked.stderr.decode(errors='replace'))
 
     def test_original_clock_regressions(self):
         self.compile_and_run('test_runtime_stage0_clock.c')
