@@ -26,7 +26,9 @@ class GuardedCreateFixture(ReceiverGuardFixture):
 
 class GuardedCreateTests(GuardedCreateFixture, unittest.TestCase):
     def test_create_compiles_actual_pending_recipe_and_sends_once(self):
-        request = self.request(claim=False); server, _ = self.endpoint(request)
+        request = self.request(claim=False)
+        # The successful handoff waits for real Store/IPC scheduling.
+        server, _ = self.endpoint(request, timeout=1)
         driver, wire, image = self.driver(width=1024)
         result = server._create(driver, image)
         compiled = recipe.create(request, image)
