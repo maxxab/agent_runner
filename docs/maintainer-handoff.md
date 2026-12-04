@@ -1,6 +1,6 @@
 # Agent runner: handoff for future maintainers
 
-Updated: 3 December 2026. This is the starting point for an agent asked to change
+Updated: 4 December 2026. This is the starting point for an agent asked to change
 or improve agent_runner. It summarizes the current implementation and links to
 the detailed contracts and evidence. Recheck the working tree and current user
 instructions before acting; this document does not grant operational permission.
@@ -57,10 +57,10 @@ a live disposable User Admin trial. Issue #5 was closed as completed.
    The [extraction handoff](handoffs/2026-11-19-extraction.md) explains provenance;
    its early status and next actions are historical.
 
-The shared development policy remains in development-standards. The runner
-package now owns the agent-runner skill source and installs it for consumers
-with `setup`. The parent owns migration of the former shared catalog and
-discovery link after packaged setup is verified.
+The shared development policy lives in development-standards. The runner
+package owns the agent-runner skill source and installs it for consumers
+with `setup`. Issue #10 records the shared catalog and discovery migration,
+host verification, and local candidate status. [Implementation and verification](https://github.com/maxxab/agent_runner/issues/10#issuecomment-7396967318).
 
 ## 3. Current command boundaries
 
@@ -226,7 +226,7 @@ python3 -m unittest discover -s tests -p 'test_automation_supervised*.py' -v
 python3 -m unittest discover -s tests -v
 # Packaging boundary: Python >=3.12, uv and required compiler tools must exist.
 uv build
-python3 scripts/check_installation.py dist/agent_runner-0.1.0rc7-py3-none-any.whl
+python3 scripts/check_installation.py dist/maxxab_agent_runner-0.1.0rc8-py3-none-any.whl
 # For documentation changes, check content, links/fences and whitespace.
 git diff --check
 ```

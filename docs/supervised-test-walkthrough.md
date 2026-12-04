@@ -1,16 +1,27 @@
 # Verify the Agent Runner workflow
 
-Install the reviewed wheel using the [owner guide](project-owner.md). Use the
+Follow the [owner guide](project-owner.md) to install a reviewed release or
+local wheel. For `0.1.0rc8` or later, start with [setup](#standalone-setup). Use the
 [chat-started checklist](#chat-started-work) for the normal workflow or the
 [terminal-supervised checklist](#terminal-supervised-compatibility) for the
 optional workflow with a checks file and separate approvals. Use disposable
 issues and a clean, opted-in checkout for live tests. The [User Admin trial](releases/2026-12-01-owner-selected-stateless-source.md#live-chat-workflow-and-issue-closure)
 records what was verified on the earlier candidate.
 
+## Standalone setup
+
+1. Create a disposable Git checkout and use the owner guide's setup command.
+   For the local `0.1.0rc8` candidate, use the reviewed-wheel command.
+2. Verify that setup reports `.agent-runner/venv/bin/agent-runner` in the
+   checkout and `~/.agents/skills/agent-runner/SKILL.md` for the current user.
+   Repeat setup with the same candidate and confirm both paths still work.
+3. Open a fresh Codex session and confirm `$agent-runner` is available. Then
+   review and commit the disposable project's configuration before trying issue work.
+
 ## Chat-started work
 
 1. In an opted-in disposable checkout, ask the chat to read the skill and resume
-   work. Verify the installed `0.1.0rc7` candidate and select a small test issue
+   work. Verify the installed version and select a small test issue
    with a trusted local check described in its plan.
 2. Verify that `issues --from-chat` lists open issues without a terminal prompt.
    Verify that `work --from-chat` requires either `--issue NUMBER` or `--priority`,
@@ -107,12 +118,13 @@ From the runner source checkout:
 ```sh
 python3 -B -m unittest discover -s tests -p 'test_automation_fresh*.py' -v
 uv build
-python3 -B scripts/check_installation.py dist/agent_runner-0.1.0rc7-py3-none-any.whl
+python3 -B scripts/check_installation.py dist/maxxab_agent_runner-0.1.0rc8-py3-none-any.whl
 ```
 
 The fixtures cover issue listing, selection by number and priority, separate
 approval, rejection after input changes, byte-for-byte index preservation,
 ephemeral subprocess arguments, ordered checks and uncertainty after execution.
-The wheel check installs into disposable consumers and compiles native artifacts.
+The wheel check exercises standalone setup in disposable consumers and compiles
+native artifacts for packaging verification.
 Use the [historical release record](releases/2026-11-25-supervised-first-release.md)
 for the earlier stateful trial and recovery evidence.
