@@ -1,6 +1,6 @@
 # Project-owner installation, fresh work and recovery
 
-The chat-started workflow is available in the `maxxab-agent-runner` release candidate `0.1.0rc7`.
+The `maxxab-agent-runner` 0.1 release line supports the chat-started workflow.
 The [release evidence](releases/2026-12-01-owner-selected-stateless-source.md)
 records the live `0.1.0rc4` chat trial and the model-selection changes in
 `0.1.0rc5`.
@@ -108,8 +108,8 @@ failures and incomplete evidence have no cached fallback.
 ### Install in the project environment
 
 Set `PROJECT` to the absolute Git root and `RELEASE` to a reviewed published
-version with setup support, such as `0.1.0rc8`.
-See the [PyPI release](https://pypi.org/project/maxxab-agent-runner/0.1.0rc8/).
+version with setup support.
+See the [published versions on PyPI](https://pypi.org/project/maxxab-agent-runner/#history).
 Add `.agent-runner/venv/`, `.agent-runner/logs/` and `.agent-runner/state/`
 to the project's Git ignore rules before staging runner configuration.
 
