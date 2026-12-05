@@ -95,6 +95,7 @@
 ### Build System
 
 - **release:** prepare verified PyPI publishing ([d6d514be6046](https://github.com/maxxab/agent_runner/commit/d6d514be60464a2dc942305a9f5c9b5b3bd2f966))
+- **release:** prepare supported runner 0.1.0 ([b36a81d8f1ee](https://github.com/maxxab/agent_runner/commit/b36a81d8f1ee3042f9f345e708f55580552c34ec))
 
 ### CI/CD
 
@@ -103,3 +104,7 @@
 ### Maintenance
 
 - **runner:** prepare phased refactoring workflow ([392e854f8f95](https://github.com/maxxab/agent_runner/commit/392e854f8f95953fd2092f72e8e5ab4eab672088))
+
+### Reverts
+
+- **release:** remove 0.1.0 release preparation ([e4a6284627c2](https://github.com/maxxab/agent_runner/commit/e4a6284627c22c7a3c1c08bc09c50d9f90bbb1b7))
