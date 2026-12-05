@@ -27,7 +27,7 @@ published release that supports setup and run this from the Git root:
 uvx --from "maxxab-agent-runner==$RELEASE" agent-runner setup --project .
 ```
 
-See the [published versions on PyPI](https://pypi.org/project/maxxab-agent-runner/#history).
+Setup is available in the [published `0.1.0rc8` release](https://pypi.org/project/maxxab-agent-runner/0.1.0rc8/).
 The [owner guide](docs/project-owner.md) covers reviewed local wheels, plain
 pip installation and GitHub authentication.
 
@@ -53,7 +53,7 @@ The installed runner and skill work without either source checkout.
 
 Build/check from this checkout with `uv build` and
 `python3 -m unittest discover -s tests -v`. Then run
-`python3 scripts/check_installation.py dist/maxxab_agent_runner-0.1.0-py3-none-any.whl`.
+`python3 scripts/check_installation.py dist/maxxab_agent_runner-0.1.0rc8-py3-none-any.whl`.
 That check uses uv to install into separate disposable consumer environments and
 builds packaged native artifacts without running them. GCC 13 on Linux x86_64 is
 the checked native target; the installed package does not auto-build/activate them.

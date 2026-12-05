@@ -95,7 +95,6 @@
 ### Build System
 
 - **release:** prepare verified PyPI publishing ([d6d514be6046](https://github.com/maxxab/agent_runner/commit/d6d514be60464a2dc942305a9f5c9b5b3bd2f966))
-- **release:** prepare supported runner 0.1.0 ([b36a81d8f1ee](https://github.com/maxxab/agent_runner/commit/b36a81d8f1ee3042f9f345e708f55580552c34ec))
 
 ### CI/CD
 

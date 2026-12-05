@@ -12,7 +12,7 @@ version in `pyproject.toml`, including any release-candidate suffix.
 2. Validate the changelog and run the
    [package checks](../../.github/workflows/package.yml). These run unit tests,
    check wheel and source metadata, compare the direct wheel with the wheel
-   rebuilt from the source distribution, and verify installation of the release wheel.
+   rebuilt from the source distribution, and verify both installations.
 3. Validate the tag with `python3 scripts/check_release.py tag "$TAG"`. Create
    the matching tag on the reviewed commit and push that exact tag to `origin`.
 4. Follow the [Verified PyPI release workflow](../../.github/workflows/release.yml)
