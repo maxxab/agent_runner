@@ -1,6 +1,7 @@
 # Project-owner installation, fresh work and recovery
 
-The chat-started workflow is available in the `maxxab-agent-runner` release candidate `0.1.0rc7`.
+The published `maxxab-agent-runner` prerelease `0.1.0rc8` includes the
+chat-started workflow, standalone setup, and the bundled Codex skill.
 The [release evidence](releases/2026-12-01-owner-selected-stateless-source.md)
 records the live `0.1.0rc4` chat trial and the model-selection changes in
 `0.1.0rc5`.
