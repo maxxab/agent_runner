@@ -288,6 +288,11 @@ For an update, pin the reviewed replacement version in the install command.
 For a same-version replacement use `--reinstall-package maxxab-agent-runner`.
 Verify the isolated import and installed `issues --help` and `work --help`.
 
+If setup reports a conflict with an existing skill, compare that file with the
+bundled skill in the reviewed replacement. When ready to use the replacement,
+move the existing file to a backup location outside skill discovery and rerun
+setup. A conflict stops setup before the project environment is updated.
+
 An existing local runner wheel used the distribution name `agent-runner`.
 Before migration, identify that exact owner-installed wheel in the project
 venv, verify its digest against the release evidence, and keep it for recovery.
