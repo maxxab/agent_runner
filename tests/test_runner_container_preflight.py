@@ -271,7 +271,7 @@ class CanaryTests(unittest.TestCase):
             while self.m.time.monotonic() < end:
                 try:
                     identity = self.m.process_identity(pid)
-                except FileNotFoundError:
+                except (FileNotFoundError, ProcessLookupError):
                     return
                 if identity['state'] == 'Z':
                     return

@@ -52,8 +52,9 @@ under `~/.agents/skills/`. A fresh Codex session can invoke it as `$agent-runner
 The installed runner and skill work without either source checkout.
 
 Build/check from this checkout with `uv build` and
-`python3 -m unittest discover -s tests -v`. Then run
-`python3 scripts/check_installation.py dist/maxxab_agent_runner-0.1.0rc8-py3-none-any.whl`.
+`python3 -m unittest discover -s tests -v`. Run
+`python3 scripts/check_installation.py WHEEL`, replacing `WHEEL` with the path
+to the `.whl` file reported by `uv build`.
 That check uses uv to install into separate disposable consumer environments and
 builds packaged native artifacts without running them. GCC 13 on Linux x86_64 is
 the checked native target; the installed package does not auto-build/activate them.
