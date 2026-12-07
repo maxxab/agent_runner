@@ -81,6 +81,8 @@ class FreshCliTests(unittest.TestCase):
         self.assertIn('Derive and run appropriate local checks', prompt)
         self.assertIn('Report each check and its observed result', prompt)
         self.assertIn('stop for critical uncertainty', prompt)
+        self.assertIn('Report significant progress, decisions, blockers and test results as they occur.', prompt)
+        self.assertIn('The parent chat handles issue updates. Do not write to GitHub.', prompt)
         self.assertIn('"status": "agent_finished"', out)
         self.assertNotIn('APPROVE', out)
         self.assertEqual(self.source.marker.read_text(), 'x')

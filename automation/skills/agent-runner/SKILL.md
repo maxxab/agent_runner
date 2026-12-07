@@ -107,21 +107,61 @@ for configuration, work and recovery. Use an absolute path to the owner's select
    when required checks fail or cannot run, the scope is unclear, or the outcome
    is still uncertain. Report any commit failure with the remaining local edits.
    Pushing requires separate owner authorization.
-7. Post one outcome comment on the selected GitHub issue when the attempt
-   finishes or stops, including a blocked, failed, interrupted or unknown
-   outcome. Selecting work through this skill authorizes that routine comment
-   within the project's permissions. Verify the repository and issue number.
-   Include the outcome, changes observed, checks and their actual results,
-   and any blocker or next step. Include the commit hash and whether it is
-   local or confirmed pushed. If edits remain uncommitted, explain why.
-   If work stops before a check runs, say so.
-   Keep secrets and raw logs out of the comment.
-   Listing alone needs no comment. If the owner asks for no GitHub writes,
-   permissions block posting, or the issue cannot be verified, report in chat.
-   If delivery is uncertain, retry only after verifying the first comment
-   was never posted. Otherwise report uncertain delivery in chat.
-   Close the issue only if separately authorized.
-   The parent chat posts the comment using its authorized GitHub access.
+7. Follow [GitHub Issue Progress Updates](#github-issue-progress-updates)
+   during the work, when the attempt ends, and before any authorized closure.
+
+## GitHub Issue Progress Updates
+
+The parent chat must maintain accurate, meaningful comments throughout the
+lifecycle of the relevant GitHub issue. This applies to owner-authorized
+issue work done directly by the chat or through a runner child. The parent
+owns these writes. The runner's GitHub adapter is read-only. Confirm the
+repository and issue number before each write. When authorized GitHub CLI
+access is available, post without a form using
+`GH_PROMPT_DISABLED=1 gh issue comment "$ISSUE" --repo "$REPOSITORY" --body-file "$BODY_FILE"`.
+
+1. Post an update when significant work is completed, an important technical
+   decision or change of plan is made, a problem is found or resolved, or a
+   meaningful test result becomes available. Post at the checkpoint while
+   work is ongoing. Related events at one checkpoint can share an update.
+   For a runner launch, wait for confirmed child startup or evidence of
+   active child work so comments do not change issue inputs during startup
+   rechecks. The issue selection and `chat-work` JSON appear before the
+   child starts. If startup remains unconfirmed, post the outcome when the
+   attempt stops.
+2. Keep each update factual, concise, and traceable. Include, as applicable,
+   completed work and implementation details, decisions and why they were made,
+   deviations from the plan, problems, blockers, solutions, actual test
+   results, related references, remaining work, and the next step. Use exact
+   checks and results where useful. Give commit hashes and whether they are
+   local or confirmed pushed. Explain edits that remain uncommitted. Link
+   relevant documentation and pull requests. Keep secrets and raw logs out
+   of comments.
+3. Post one outcome comment when an attempt finishes or stops, including
+   blocked, failed, interrupted, or unknown outcomes. State which required
+   checks could not run and what remains to do. A significant checkpoint that
+   coincides with the outcome may be recorded in that same comment.
+4. Before closing an issue, post and verify a final completion summary. Confirm
+   how each acceptance criterion was satisfied, the actual test results,
+   documentation updates, related pull requests, and any separate follow-up.
+   State when any of these do not apply. The outcome comment may also be the
+   final completion summary if it contains all of this evidence. Close only
+   with separate owner authorization and after all acceptance criteria are
+   satisfied and the summary is confirmed on GitHub. Apply the same checks
+   before an action that will close the issue automatically, such as merging
+   a linked pull request that closes it. Read the issue back after closure
+   to verify that GitHub records it as completed.
+5. Listing issues alone makes no writes. Honor read-only requests and project
+   permissions. If posting is unavailable or the issue cannot be verified,
+   report the outcome and missing update in chat. After an uncertain write,
+   re-read the comments for a comment write or the issue state for closure.
+   Retry only after confirming the intended write did not land. Report
+   unresolved delivery or closure in chat.
+
+The purpose of these comments is continuity, traceability, transparency,
+accountability, and knowledge preservation. Another developer or AI agent
+must be able to pick up the issue from its body and comments and understand
+what was done, why, how it was verified, and what remains.
 
 ### Record parent chats on the selected issue
 

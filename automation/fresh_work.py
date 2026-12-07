@@ -276,6 +276,8 @@ def execute(captured,get,*,output_fd,decisions='Owner confirmed current acceptan
         if agent_checks else 'The runner runs the approved checks after this task.')
     prompt=('Work only on the selected issue from current evidence. Assess what is done and what remains '
             'before editing. Explain material discrepancies; stop on missing requirements or blocked acceptance. '
+            'Report significant progress, decisions, blockers and test results as they occur. '
+            'The parent chat handles issue updates. Do not write to GitHub. '
             'Do not use or write memory services, session histories, task checkpoints or runner progress files. '
             'The owner overrides project requirements to save such workflow memory for this invocation only. '
             'Do not resume previous work from saved runner records. Do not commit, push, create a PR, deploy, '

@@ -26,7 +26,7 @@ flowchart TB
     Child -->|Streams output and reports checks| Run
     Run -->|Returns result and checkout observations| Chat
     Chat -->|Reviews and commits verified work| Git
-    Chat -->|Records chat references and posts outcome| Hub
+    Chat -->|Records references, progress and outcome| Hub
 ```
 
 The runner's GitHub adapter uses authenticated GET requests. GitHub tokens
@@ -56,7 +56,7 @@ sequenceDiagram
         Owner->>Chat: Choose issue number<br/>or priority order
     end
     opt Named issue
-        Chat->>Hub: Read issue history<br/>Record new reference when permitted
+        Chat->>Hub: Read issue history
     end
     Chat->>Run: work --from-chat<br/>with selection and model
     Run->>Run: Validate inputs<br/>Acquire live exclusion
@@ -65,11 +65,16 @@ sequenceDiagram
     Run->>Run: Capture evidence<br/>Recheck twice before launch
     alt Startup checks pass
         Run->>Child: Launch once with reviewed evidence and selected model
-        opt Priority work and confirmed child startup
+        opt Confirmed child startup and GitHub writes permitted
             Chat->>Hub: Record new reference on selected issue<br/>when permitted
         end
         Child->>Git: Edit files and run applicable project checks
-        Child-->>Run: Stream report and return exit status
+        Child-->>Run: Stream progress and check results
+        Run-->>Chat: Forward child output
+        opt Verified significant progress and GitHub writes permitted
+            Chat->>Hub: Post progress on the selected issue
+        end
+        Child-->>Run: Return exit status
         Run->>Git: Observe changes and check HEAD, origin and checkout identity
         Run-->>Chat: Return result<br/>Release live exclusion
     else Startup declined or blocked
@@ -89,11 +94,12 @@ sequenceDiagram
 
 Listing alone ends after the issue list. For priority work, the parent uses
 the actual issue number reported by the runner and can read its history as
-soon as it is known. It waits for confirmed child startup before writing the
-reference because startup rechecks include issue content and comments. If
-work stops first, the outcome comment can carry the missing reference. A
-local commit happens after the runner exits. Pushing and issue closure each
-require owner authorization.
+soon as it is known. For both named and priority work, the parent waits for
+confirmed child startup before writing to the issue. The selection output
+appears before the startup rechecks. If work stops first, the outcome comment
+can carry the missing reference. A local commit happens after the runner
+exits. Pushing and issue closure each require owner authorization. The parent
+verifies that the completion summary is on GitHub before closing the issue.
 
 ### Execution boundaries and outcomes
 

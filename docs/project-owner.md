@@ -70,19 +70,24 @@ The parent chat records its verified `Codex chat ID` on the selected issue.
 The first reference goes under **References** in the issue body when editable.
 A different parent chat adds a short start comment with its own ID when it
 takes over. The same chat can resume without duplicating its reference.
-For priority work, the chat uses the runner's actual selection and waits for
-child startup or the end of the attempt before writing. Later chats can use the IDs
-to read relevant prior turns where access permits.
+For priority work, the chat uses the runner's actual selection. For both
+named and priority work, it waits for confirmed child startup before writing.
+If the attempt stops first, the outcome comment can carry the new reference.
+Later chats can use the IDs to read relevant prior turns where access permits.
 
-The parent also posts one outcome comment when the attempt finishes or stops.
-If work has already stopped before the chat can record its new reference,
-the outcome comment carries it. The comment records the outcome, main changes,
+The parent posts progress comments as significant work, decisions, blockers,
+or test results occur. It posts one outcome comment when an attempt finishes
+or stops. The comment records the outcome, main changes,
 checks that passed, failed or were skipped, and any remaining blocker or next
 step. It includes the commit hash and whether it is local or confirmed pushed,
 or explains any edits left uncommitted. If the outcome is uncertain, the
 comment says so. If the chat cannot post or verify delivery, it reports that
-in chat. Issue closure requires separate authorization. GitHub writes come
-from the parent chat. The runner's GitHub adapter uses read-only requests.
+in chat. Before closing an issue, the parent must post and verify a final
+summary covering acceptance criteria, test results, documentation, related
+pull requests and outstanding work. Closure requires separate authorization.
+GitHub writes come from the parent chat. The runner's GitHub adapter uses
+read-only requests. See the bundled
+[progress-update rules](../automation/skills/agent-runner/SKILL.md#github-issue-progress-updates).
 
 ## Install and configure the selected project
 
