@@ -82,6 +82,9 @@
 - **setup:** update standalone verification guidance ([90664a647ffb](https://github.com/maxxab/agent_runner/commit/90664a647ffb84364d03ea15124127d2911c390f))
 - **tests:** plan phased test system refactor ([270819ff219a](https://github.com/maxxab/agent_runner/commit/270819ff219ad4d24e92fbb9a20b105c600e407a))
 - **release:** record PyPI publication of 0.1.0rc8 ([fa8b83e2e248](https://github.com/maxxab/agent_runner/commit/fa8b83e2e2488702c65640f719072b04c97ddcd0))
+- **runner:** identify the published setup prerelease ([e0adb06ff5e6](https://github.com/maxxab/agent_runner/commit/e0adb06ff5e690f2a6c06a961229e397185e17ba))
+- **runner:** explain the priority selection fallback ([f610bc49533b](https://github.com/maxxab/agent_runner/commit/f610bc49533b40516d15bae2095a5d1a09bf2c00))
+- **runner:** teach the skill to create GitHub issues ([49e6191234f2](https://github.com/maxxab/agent_runner/commit/49e6191234f2bfb8c85078868914e582f67fe880))
 
 ### Testing
 
@@ -96,6 +99,7 @@
 
 - **release:** prepare verified PyPI publishing ([d6d514be6046](https://github.com/maxxab/agent_runner/commit/d6d514be60464a2dc942305a9f5c9b5b3bd2f966))
 - **release:** prepare supported runner 0.1.0 ([b36a81d8f1ee](https://github.com/maxxab/agent_runner/commit/b36a81d8f1ee3042f9f345e708f55580552c34ec))
+- **release:** prepare Agent Runner 0.1.0rc9 ([328a1f2a7696](https://github.com/maxxab/agent_runner/commit/328a1f2a76964eaf7f72bbb0d2c6702879c0d64c))
 
 ### CI/CD
 
