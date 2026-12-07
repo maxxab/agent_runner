@@ -1,6 +1,6 @@
 ---
 name: agent-runner
-description: Use when a project owner asks to install, configure, inspect, update, uninstall or recover the dedicated agent_runner package, resume issue work in an opted-in project, or continue its runner implementation. Excludes unrelated agent tools and automatic adoption into other projects.
+description: Use when a project owner asks to install, configure, inspect, update, uninstall or recover the dedicated agent_runner package, create a GitHub issue or resume issue work in an opted-in project, or continue its runner implementation. Excludes unrelated agent tools and automatic adoption into other projects.
 ---
 
 # Project-owned agent runner
@@ -31,18 +31,45 @@ for configuration, work and recovery. Use an absolute path to the owner's select
    Fresh work requires no private enrollment. Preserve historical enrollment
    and state for explicit recovery.
 
+## When the owner asks the chat to create a GitHub issue
+
+1. Confirm the opted-in repository from the project's committed runner
+   configuration and matching Git origin. Create an issue only on an explicit
+   request. Check for an issue with a matching title and scope in that
+   repository before creating one to avoid duplicates.
+2. Use the chat's existing GitHub CLI access with permission to create issues
+   in that repository. When this access is available, create the issue directly
+   without opening a submission form. Supply the exact repository, title, and
+   full body so the command runs without prompting:
+
+   ```sh
+   GH_PROMPT_DISABLED=1 gh issue create --repo "$REPOSITORY" --title "$TITLE" --body-file "$BODY_FILE"
+   ```
+
+   Use an existing GitHub CLI sign-in or an owner-approved credential. Keep
+   tokens out of commands, issue content, and output. If access is unavailable
+   or the permitted route requires human confirmation, report the specific
+   blocker. After an uncertain write, retry only after confirming that the
+   first write did not create the issue.
+3. Read back the result to verify the repository, issue number, and title, then
+   share its GitHub link. Issue creation belongs to the parent chat. The runner's
+   GitHub access is read-only. If the owner also asked to work on the new issue,
+   use its confirmed number as the selected issue and follow the workflow below.
+   A creation-only request ends after reporting the issue.
+
 ## When the owner asks the chat to resume work
 
 1. The owner's request to read this skill and resume in an opted-in project
    starts the issue review. Identify the Git root and use the installed
    `agent-runner issues --project "$PROJECT" --from-chat` to list current
    issues and priorities. Ask the owner to name an issue number or say to
-   work in priority order. Use a choice already given in the chat.
-2. For a named issue, use the chat-reference procedure below before launching
-   work. For priority selection, use the issue number reported by the runner.
-   Read its history once selected. Wait until the child has started before
-   writing to GitHub so the runner's startup rechecks see stable issue inputs.
-   If child startup cannot be observed, record the reference when work stops.
+   work in priority order. Use a choice already given in the chat. If priority
+   selection finds no eligible issue, ask the owner for an issue number.
+2. For a named issue, read the issue history and verify chat references before
+   launch. For priority selection, read that history once the runner reports
+   its selected issue number. Wait until the child has started before writing
+   a chat reference to GitHub so startup rechecks see stable issue inputs. If
+   child startup cannot be observed, record the reference when work stops.
 3. Check the current checkout and process evidence for uncertain previous
    effects. Resolve the invoking chat's effective model identifier from trusted
    runtime metadata. Pass it as `--chat-model MODEL`. If the owner explicitly
