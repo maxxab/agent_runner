@@ -102,6 +102,7 @@
 - **release:** prepare supported runner 0.1.0 ([b36a81d8f1ee](https://github.com/maxxab/agent_runner/commit/b36a81d8f1ee3042f9f345e708f55580552c34ec))
 - **release:** prepare Agent Runner 0.1.0rc9 ([328a1f2a7696](https://github.com/maxxab/agent_runner/commit/328a1f2a76964eaf7f72bbb0d2c6702879c0d64c))
 - **release:** prepare Agent Runner 0.1.0 ([f23e0dab12e4](https://github.com/maxxab/agent_runner/commit/f23e0dab12e4fca5bdb855b2558344dee79c5cbd))
+- **release:** bundle verified issue progress workflow in Agent Runner 0.1.1 ([3b474aaf8bb5](https://github.com/maxxab/agent_runner/commit/3b474aaf8bb5c319544c1c73305c2fbbf1deb1fa))
 
 ### CI/CD
 
