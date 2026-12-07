@@ -101,6 +101,7 @@
 - **release:** prepare verified PyPI publishing ([d6d514be6046](https://github.com/maxxab/agent_runner/commit/d6d514be60464a2dc942305a9f5c9b5b3bd2f966))
 - **release:** prepare supported runner 0.1.0 ([b36a81d8f1ee](https://github.com/maxxab/agent_runner/commit/b36a81d8f1ee3042f9f345e708f55580552c34ec))
 - **release:** prepare Agent Runner 0.1.0rc9 ([328a1f2a7696](https://github.com/maxxab/agent_runner/commit/328a1f2a76964eaf7f72bbb0d2c6702879c0d64c))
+- **release:** prepare Agent Runner 0.1.0 ([f23e0dab12e4](https://github.com/maxxab/agent_runner/commit/f23e0dab12e4fca5bdb855b2558344dee79c5cbd))
 
 ### CI/CD
 
