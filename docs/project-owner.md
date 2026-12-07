@@ -24,7 +24,14 @@ The chat uses the absolute Git root as `PROJECT` and supplies the selected
 issue number and effective model. It lists current issues and waits for your
 choice. Name an issue number
 or say “as per priority.” If you give the choice up front, the chat can
-continue directly. Priority selection uses the highest eligible configured label.
+continue directly.
+
+Priority mode uses the repository's configured GitHub issue labels. It picks
+the highest-priority eligible issue with exactly one matching priority label.
+If priority mode finds no eligible issue, tell the chat which issue number to
+use. For future automatic ordering, review the
+[committed selection configuration](#committed-configuration-and-optional-supervised-checks).
+
 The agent reviews the issue, the plan and the latest five first-parent commits
 starting at local HEAD. It chooses and runs the applicable project checks.
 It may show a short list before testing and reports the checks and their
