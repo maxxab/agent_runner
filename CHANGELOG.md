@@ -85,6 +85,7 @@
 - **runner:** identify the published setup prerelease ([e0adb06ff5e6](https://github.com/maxxab/agent_runner/commit/e0adb06ff5e690f2a6c06a961229e397185e17ba))
 - **runner:** explain the priority selection fallback ([f610bc49533b](https://github.com/maxxab/agent_runner/commit/f610bc49533b40516d15bae2095a5d1a09bf2c00))
 - **runner:** teach the skill to create GitHub issues ([49e6191234f2](https://github.com/maxxab/agent_runner/commit/49e6191234f2bfb8c85078868914e582f67fe880))
+- **runner:** explain skill conflicts during upgrades ([2656f9a3295d](https://github.com/maxxab/agent_runner/commit/2656f9a3295d7cd54678f0d76fa490d527129d03))
 
 ### Testing
 
