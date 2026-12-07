@@ -116,8 +116,9 @@ The parent chat must maintain accurate, meaningful comments throughout the
 lifecycle of the relevant GitHub issue. This applies to owner-authorized
 issue work done directly by the chat or through a runner child. The parent
 owns these writes. The runner's GitHub adapter is read-only. Confirm the
-repository and issue number before each write. When authorized GitHub CLI
-access is available, post without a form using
+repository and issue number before each write. Use authorized noninteractive
+GitHub access for reference writes, comments, and closure when available.
+To post a comment with GitHub CLI, use
 `GH_PROMPT_DISABLED=1 gh issue comment "$ISSUE" --repo "$REPOSITORY" --body-file "$BODY_FILE"`.
 
 1. Post an update when significant work is completed, an important technical
@@ -154,9 +155,11 @@ access is available, post without a form using
 5. Listing issues alone makes no writes. Honor read-only requests and project
    permissions. If posting is unavailable or the issue cannot be verified,
    report the outcome and missing update in chat. After an uncertain write,
-   re-read the comments for a comment write or the issue state for closure.
-   Retry only after confirming the intended write did not land. Report
-   unresolved delivery or closure in chat.
+   re-read the comments for a comment write or the issue state for a direct
+   closure. For an action that can close the issue automatically, also check
+   whether that action happened. An open issue alone cannot tell you whether
+   a pull request was merged. Retry only after confirming the intended write
+   did not land. Report unresolved delivery or closure in chat.
 
 The purpose of these comments is continuity, traceability, transparency,
 accountability, and knowledge preservation. Another developer or AI agent
